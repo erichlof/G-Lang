@@ -1,0 +1,38 @@
+# ==========================================
+# G-Lang Generated Build Outputs
+# ==========================================
+# Ignore transpiled C files generated from .gl programs
+# (Keep this rule, as all core C runtime code lives in .h headers)
+*.c
+
+# Ignore compiled Windows, macOS, and Linux binaries
+*.exe
+*.obj
+*.o
+*.out
+*.app
+
+# ==========================================
+# Python Compiler Cache (glangc.py)
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# ==========================================
+# SDL3 Local Binaries & Archives
+# ==========================================
+# Ignore large downloaded SDK archives (keep sdl3/headers if desired)
+*.tar.gz
+*.zip
+SDL3.dll
+
+# ==========================================
+# OS & Editor Files
+# ==========================================
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
