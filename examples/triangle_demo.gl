@@ -1,0 +1,62 @@
+// Declare the OpenGL runtime helpers
+extern uint64 gl_win_open(string title, int width, int height);
+extern bool gl_win_poll(uint64 win);
+extern void gl_win_swap(uint64 win);
+extern float gl_get_time(uint64 win);
+extern void gl_clear(vec3 color);
+extern void gl_draw_demo_triangle();
+
+// Inline GPU Shader Program
+shader GradientTriangle 
+{
+	vertex 
+	{
+		#version 330 core
+		layout (location = 0) in vec3 aPos;
+		layout (location = 1) in vec3 aColor;
+		out vec3 vColor;
+
+		void main() 
+		{
+			vColor = aColor;
+			gl_Position = vec4(aPos, 1.0);
+		}
+	}
+
+	fragment 
+	{
+		#version 330 core
+		in vec3 vColor;
+		out vec4 FragColor;
+		uniform float uTime;
+
+		void main() 
+		{
+			// Smoothly shift RGB channels over time using uTime
+			vec3 wave = 0.5 + 0.5 * cos(uTime * 2.5 + vColor.rgb * 6.2831);
+			FragColor = vec4(mix(vColor, wave, 0.65), 1.0);
+		}
+	}
+}
+
+int main(string[] args) 
+{
+	uint64 win = gl_win_open("G-Lang OpenGL 3.3 Animated Triangle", 800, 600);
+	if (win == 0) return 1;
+
+	// Compile the inline vertex & fragment shaders on the GPU
+	Shader prog = gl_shader_compile(GradientTriangle);
+
+	while (gl_win_poll(win)) 
+	{
+		gl_clear(vec3(0.08, 0.08, 0.11));
+
+		prog.use();
+		prog.set("uTime", gl_get_time(win));
+
+		gl_draw_demo_triangle();
+		gl_win_swap(win);
+	}
+
+	return 0;
+}
