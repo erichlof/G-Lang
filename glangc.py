@@ -885,22 +885,15 @@ class C99CodeGen:
 				expr.inferred_type = self.structs[ot][expr.member]
 				return f"{obj_code}.{expr.member}"
 
-        if isinstance(expr, IndexExpr):
-            obj_code = self.emit_expr(expr.obj)
-            idx_code = self.emit_expr(expr.index)
-            ot = expr.obj.inferred_type
-            elem_t = ot[:-2] if ot.endswith("[]") else ot
-            expr.inferred_type = elem_t
-
-            # Check if indexing into a dynamic stack array
-            if isinstance(expr.obj, Ident):
-                _, obj_storage = self.lookup_var(expr.obj.name)
-                if obj_storage == "stack" and ot.endswith("[]"):
-                    ct = TYPE_MAP.get(elem_t, elem_t)
-                    return f"GLANG_SARRAY_GET({obj_code}, {ct}, {idx_code})"
-
-            return f"{obj_code}[{idx_code}]"
-
+		if isinstance(expr, IndexExpr):
+			obj_code = self.emit_expr(expr.obj)
+			idx_code = self.emit_expr(expr.index)
+			elem_t = expr.obj.inferred_type[:-2] if expr.obj.inferred_type.endswith("[]") else expr.obj.inferred_type
+			expr.inferred_type = elem_t
+			if isinstance(expr.obj, Ident) and self.lookup_var(expr.obj.name)[1] == "stack" and expr.obj.inferred_type.endswith("[]"):
+				return f"GLANG_SARRAY_GET({obj_code}, {TYPE_MAP.get(elem_t, elem_t)}, {idx_code})"
+			return f"{obj_code}[{idx_code}]"
+			
 		if isinstance(expr, BinaryOp):
 			l_code = self.emit_expr(expr.left)
 			r_code = self.emit_expr(expr.right)
@@ -942,16 +935,13 @@ class C99CodeGen:
 			
 			if "." in fn:
 				obj_name, method = fn.split(".", 1)
-				obj_type, _ = self.lookup_var(obj_name)
+				obj_type, storage = self.lookup_var(obj_name)
+				if storage == "stack" and obj_type.endswith("[]") and method in ("push", "pop"):
+					self.check_link_borrow(obj_name, method)
+					ct = TYPE_MAP.get(obj_type[:-2], obj_type[:-2])
+					expr.inferred_type = "void" if method == "push" else obj_type[:-2]
+					return f"GLANG_SARRAY_PUSH({obj_name}, {ct}, {arg_codes[0]})" if method == "push" else f"GLANG_SARRAY_POP({obj_name}, {ct})"
 
-				if storage == "stack" and obj_type.endswith("[]"):
-				    elem_t = obj_type[:-2]
-				    ct = TYPE_MAP.get(elem_t, elem_t)
-				    if method in ("push", "pop"):
-				        for scope_links in self.link_borrows:
-				            for lk, target in scope_links.items():
-				                if target == obj_name:
-				                    raise MemoryError(f"Cannot mutate '{obj_name}.{method}()' while link '{lk}' is active.")
 				    if method == "push":
 				        expr.inferred_type = "void"
 				        return f"GLANG_SARRAY_PUSH({obj_name}, {ct}, {arg_codes[0]})"
