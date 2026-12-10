@@ -841,30 +841,48 @@ class C99CodeGen:
 				return f"vec3_mul_f({inner}, -1.0f)"
 			return f"{inner}{expr.op}" if expr.postfix else f"({expr.op}{inner})"
 
-		if isinstance(expr, MemberExpr):
-			obj_code = self.emit_expr(expr.obj)
-			ot = expr.obj.inferred_type
-			if ot in ("vec2", "vec3", "vec4", "uvec3", "ivec2", "ivec3"):
-				mapped = "".join(SWIZZLE_MAP.get(ch, ch) for ch in expr.member)
-				if len(mapped) == 1:
-					expr.inferred_type = (
-						"uint" if ot.startswith("u")
-						else ("int" if ot.startswith("i") else "float")
-					)
-					return f"{obj_code}.{mapped}"
-				if len(mapped) == 2:
-					expr.inferred_type = "vec2"
-					return f"vec2_make({obj_code}.{mapped[0]}, {obj_code}.{mapped[1]})"
-			if ot in self.structs:
-				expr.inferred_type = self.structs[ot][expr.member]
-			return f"{obj_code}.{expr.member}"
+		       if isinstance(expr, MemberExpr):
+		            obj_code = self.emit_expr(expr.obj)
+		            ot = expr.obj.inferred_type
+		
+		            # Check if accessing .len on a dynamic stack array
+		            if isinstance(expr.obj, Ident):
+		                _, obj_storage = self.lookup_var(expr.obj.name)
+		                if obj_storage == "stack" and ot.endswith("[]") and expr.member == "len":
+		                    expr.inferred_type = "uint64"
+		                    return f"GLANG_SARRAY_LEN({obj_code})"
+		
+		            if ot in ("vec2", "vec3", "vec4", "uvec3", "ivec2", "ivec3"):
+		                mapped = "".join(SWIZZLE_MAP.get(ch, ch) for ch in expr.member)
+		                if len(mapped) == 1:
+		                    expr.inferred_type = (
+		                        "uint" if ot.startswith("u")
+		                        else ("int" if ot.startswith("i") else "float")
+		                    )
+		                    return f"{obj_code}.{mapped}"
+		                if len(mapped) == 2:
+		                    expr.inferred_type = "vec2"
+		                    return f"vec2_make({obj_code}.{mapped[0]}, {obj_code}.{mapped[1]})"
+		
+		            if ot in self.structs:
+		                expr.inferred_type = self.structs[ot][expr.member]
+		                return f"{obj_code}.{expr.member}"
 
-		if isinstance(expr, IndexExpr):
-			obj_code = self.emit_expr(expr.obj)
-			idx_code = self.emit_expr(expr.index)
-			ot = expr.obj.inferred_type
-			expr.inferred_type = ot[:-2] if ot.endswith("[]") else ot
-			return f"{obj_code}[{idx_code}]"
+        if isinstance(expr, IndexExpr):
+            obj_code = self.emit_expr(expr.obj)
+            idx_code = self.emit_expr(expr.index)
+            ot = expr.obj.inferred_type
+            elem_t = ot[:-2] if ot.endswith("[]") else ot
+            expr.inferred_type = elem_t
+
+            # Check if indexing into a dynamic stack array
+            if isinstance(expr.obj, Ident):
+                _, obj_storage = self.lookup_var(expr.obj.name)
+                if obj_storage == "stack" and ot.endswith("[]"):
+                    ct = TYPE_MAP.get(elem_t, elem_t)
+                    return f"GLANG_SARRAY_GET({obj_code}, {ct}, {idx_code})"
+
+            return f"{obj_code}[{idx_code}]"
 
 		if isinstance(expr, BinaryOp):
 			l_code = self.emit_expr(expr.left)
