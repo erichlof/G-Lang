@@ -942,13 +942,6 @@ class C99CodeGen:
 					expr.inferred_type = "void" if method == "push" else obj_type[:-2]
 					return f"GLANG_SARRAY_PUSH({obj_name}, {ct}, {arg_codes[0]})" if method == "push" else f"GLANG_SARRAY_POP({obj_name}, {ct})"
 
-				    if method == "push":
-				        expr.inferred_type = "void"
-				        return f"GLANG_SARRAY_PUSH({obj_name}, {ct}, {arg_codes[0]})"
-				    if method == "pop":
-				        expr.inferred_type = elem_t
-				        return f"GLANG_SARRAY_POP({obj_name}, {ct})"
-
 				if obj_type == "Shader":
 					if method == "use":
 						expr.inferred_type = "void"
