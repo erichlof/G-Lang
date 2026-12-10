@@ -418,6 +418,11 @@ class Parser:
 	def parse_var_decl(self, consume_semi=True) -> VarDecl:
 		vtype = self.parse_type()
 		name = self.eat("ID").val
+		if not vtype.is_array and self.match("OP", "["):
+			vtype.is_array = True
+			if not self.match("OP", "]"):
+				vtype.array_size = self.parse_expr()
+				self.eat("OP", "]")
 		init = None
 		if self.match("OP", "="):
 			init = self.parse_expr()
@@ -851,7 +856,7 @@ class C99CodeGen:
 		if isinstance(expr, Ident):
 			vtype, storage = self.lookup_var(expr.name)
 			expr.inferred_type = vtype
-			if expr.name in self.ref_params:
+			if expr.name in self.ref_params or (storage == "link" and not vtype.endswith("[]")):
 				return f"(*{expr.name})"
 			return expr.name
 
