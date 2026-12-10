@@ -1,224 +1,255 @@
 #ifndef GLANG_RUNTIME_H
 #define GLANG_RUNTIME_H
 
-#include <stdint.h>
-#include <stdbool.h>
-#include <stddef.h>
-#include <math.h>
-#include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <string.h>
+#include <math.h>
 
-#ifdef _WIN32
-    #define WIN32_LEAN_AND_MEAN
-    #include <windows.h>
-#else
-    #include <sys/mman.h>
+/* ============================================================================
+ * 1. CONFIGURATION & DATA STACK CONSTANTS
+ * ============================================================================ */
+
+#ifndef GLANG_DATA_STACK_SIZE
+#define GLANG_DATA_STACK_SIZE (16 * 1024 * 1024) /* 16 MB Default Data Stack */
 #endif
 
-/* =========================================================================
- * 1. COMPILER-MANAGED DATA STACK (Goose-Style Virtual Arena)
- * ========================================================================= */
+#ifndef GLANG_STACK_ALIGN
+#define GLANG_STACK_ALIGN 16
+#endif
 
+/* ============================================================================
+ * 2. GLSL-STYLE VECTOR & MATRIX TYPES
+ * ============================================================================ */
+
+typedef struct { float x, y; } vec2;
+typedef struct { float x, y, z; } vec3;
+typedef struct { float x, y, z, w; } vec4;
+typedef struct { int32_t x, y; } ivec2;
+typedef struct { int32_t x, y, z; } ivec3;
+typedef struct { int32_t x, y, z, w; } ivec4;
+
+/* Column-major 4x4 matrix matching OpenGL / GLSL layout */
 typedef struct {
-    uint8_t* base;
-    size_t   offset;
-    size_t   reserved;
-} gl_data_stack;
+    float m[16];
+} mat4;
 
-// Global thread-local or main Data Stack
-static gl_data_stack gl_global_stack = {0};
+/* Constructors */
+static inline vec2 vec2_new(float x, float y) { vec2 v = {x, y}; return v; }
+static inline vec3 vec3_new(float x, float y, float z) { vec3 v = {x, y, z}; return v; }
+static inline vec4 vec4_new(float x, float y, float z, float w) { vec4 v = {x, y, z, w}; return v; }
 
-static inline void gl_stack_init(size_t reserve_bytes) {
-    if (gl_global_stack.base != NULL) return;
-    gl_global_stack.reserved = reserve_bytes;
-    gl_global_stack.offset   = 0;
-
-#ifdef _WIN32
-    // Reserve virtual address space and commit on demand (Windows 11)
-    gl_global_stack.base = (uint8_t*)VirtualAlloc(
-        NULL, reserve_bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE
-    );
-#else
-    // POSIX virtual memory (macOS / Linux)
-    gl_global_stack.base = (uint8_t*)mmap(
-        NULL, reserve_bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0
-    );
-    if (gl_global_stack.base == MAP_FAILED) gl_global_stack.base = NULL;
-#endif
-
-    if (!gl_global_stack.base) {
-        fprintf(stderr, "G-Lang Fatal: Failed to reserve Data Stack memory.\n");
-        exit(1);
-    }
+/* Vector Math Helpers */
+static inline vec2 vec2_add(vec2 a, vec2 b) { return vec2_new(a.x + b.x, a.y + b.y); }
+static inline vec2 vec2_sub(vec2 a, vec2 b) { return vec2_new(a.x - b.x, a.y - b.y); }
+static inline vec2 vec2_mul(vec2 a, float s) { return vec2_new(a.x * s, a.y * s); }
+static inline float vec2_dot(vec2 a, vec2 b) { return a.x * b.x + a.y * b.y; }
+static inline float vec2_length(vec2 v) { return sqrtf(vec2_dot(v, v)); }
+static inline vec2 vec2_normalize(vec2 v) {
+    float len = vec2_length(v);
+    return len > 1e-6f ? vec2_mul(v, 1.0f / len) : vec2_new(0.0f, 0.0f);
 }
 
-static inline void gl_stack_shutdown(void) {
-    if (!gl_global_stack.base) return;
-#ifdef _WIN32
-    VirtualFree(gl_global_stack.base, 0, MEM_RELEASE);
-#else
-    munmap(gl_global_stack.base, gl_global_stack.reserved);
-#endif
-    gl_global_stack.base = NULL;
-}
-
-// Save current stack offset when entering a lexical scope
-static inline size_t gl_stack_save(void) {
-    return gl_global_stack.offset;
-}
-
-// Reset stack pointer in 1 instruction when exiting a lexical scope
-static inline void gl_stack_restore(size_t saved_offset) {
-    gl_global_stack.offset = saved_offset;
-}
-
-// Allocate zero-initialized, 16-byte aligned memory on the Data Stack
-static inline void* gl_stack_alloc(size_t bytes) {
-    // Align to 16 bytes for SIMD safety
-    size_t aligned_offset = (gl_global_stack.offset + 15) & ~(size_t)15;
-    if (aligned_offset + bytes > gl_global_stack.reserved) {
-        fprintf(stderr, "G-Lang Fatal: Data Stack overflow!\n");
-        exit(1);
-    }
-    void* ptr = gl_global_stack.base + aligned_offset;
-    memset(ptr, 0, bytes); // Rule 4: Zero-initialization by default
-    gl_global_stack.offset = aligned_offset + bytes;
-    return ptr;
-}
-
-// Generic Slice macro for 'link T[]' parameters
-#define GL_SLICE_TYPE(T, Name) \
-    typedef struct {           \
-        T* restrict data;      \
-        size_t len;            \
-    } Name
-
-GL_SLICE_TYPE(uint32_t, gl_slice_uint);
-GL_SLICE_TYPE(int32_t,  gl_slice_int);
-GL_SLICE_TYPE(float,    gl_slice_float);
-GL_SLICE_TYPE(const char*, gl_slice_string);
-
-/* =========================================================================
- * 2. GLSL VECTOR & MATRIX TYPES
- * ========================================================================= */
-
-typedef struct { float x, y; }          vec2;
-typedef struct { float x, y, z; }       vec3;
-typedef struct { float x, y, z, w; }    vec4;
-
-typedef struct { int32_t x, y; }        ivec2;
-typedef struct { int32_t x, y, z; }     ivec3;
-typedef struct { uint32_t x, y, z; }    uvec3;
-
-// Column-major 4x4 matrix matching OpenGL / GLSL std140 layout
-typedef struct { float m[16]; }         mat4;
-
-/* =========================================================================
- * 3. GLSL CONSTRUCTORS & BASIC ARITHMETIC
- * ========================================================================= */
-
-static inline vec2 vec2_make(float x, float y)                   { return (vec2){x, y}; }
-static inline vec2 vec2_splat(float s)                           { return (vec2){s, s}; }
-static inline vec3 vec3_make(float x, float y, float z)          { return (vec3){x, y, z}; }
-static inline vec3 vec3_splat(float s)                           { return (vec3){s, s, s}; }
-static inline vec3 vec3_from_v2(vec2 xy, float z)                { return (vec3){xy.x, xy.y, z}; }
-static inline vec4 vec4_make(float x, float y, float z, float w) { return (vec4){x, y, z, w}; }
-static inline vec4 vec4_from_v3(vec3 xyz, float w)               { return (vec4){xyz.x, xyz.y, xyz.z, w}; }
-
-static inline uvec3 uvec3_from_v3(vec3 v) {
-    return (uvec3){ (uint32_t)v.x, (uint32_t)v.y, (uint32_t)v.z };
-}
-
-// vec2 ops
-static inline vec2 vec2_add(vec2 a, vec2 b)    { return (vec2){a.x + b.x, a.y + b.y}; }
-static inline vec2 vec2_sub(vec2 a, vec2 b)    { return (vec2){a.x - b.x, a.y - b.y}; }
-static inline vec2 vec2_sub_f(vec2 a, float s) { return (vec2){a.x - s, a.y - s}; }
-static inline vec2 vec2_mul_f(vec2 a, float s) { return (vec2){a.x * s, a.y * s}; }
-
-// vec3 ops
-static inline vec3 vec3_add(vec3 a, vec3 b)    { return (vec3){a.x + b.x, a.y + b.y, a.z + b.z}; }
-static inline vec3 vec3_sub(vec3 a, vec3 b)    { return (vec3){a.x - b.x, a.y - b.y, a.z - b.z}; }
-static inline vec3 vec3_mul(vec3 a, vec3 b)    { return (vec3){a.x * b.x, a.y * b.y, a.z * b.z}; }
-static inline vec3 vec3_mul_f(vec3 a, float s) { return (vec3){a.x * s, a.y * s, a.z * s}; }
-static inline vec3 vec3_div_f(vec3 a, float s) { float inv = 1.0f / s; return (vec3){a.x * inv, a.y * inv, a.z * inv}; }
-
-/* =========================================================================
- * 4. GLSL BUILT-IN FUNCTIONS
- * ========================================================================= */
-
-static inline float gl_clamp_f(float x, float minVal, float maxVal) {
-    return x < minVal ? minVal : (x > maxVal ? maxVal : x);
-}
-
-static inline vec3 gl_clamp_v3(vec3 v, float minVal, float maxVal) {
-    return (vec3){
-        gl_clamp_f(v.x, minVal, maxVal),
-        gl_clamp_f(v.y, minVal, maxVal),
-        gl_clamp_f(v.z, minVal, maxVal)
-    };
-}
-
-static inline float gl_mix_f(float x, float y, float a) {
-    return x * (1.0f - a) + y * a;
-}
-
-static inline vec3 gl_mix_v3(vec3 x, vec3 y, float a) {
-    return vec3_add(vec3_mul_f(x, 1.0f - a), vec3_mul_f(y, a));
-}
-
-static inline float gl_dot_v3(vec3 a, vec3 b) {
-    return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
-static inline vec3 gl_cross(vec3 a, vec3 b) {
-    return (vec3){
+static inline vec3 vec3_add(vec3 a, vec3 b) { return vec3_new(a.x + b.x, a.y + b.y, a.z + b.z); }
+static inline vec3 vec3_sub(vec3 a, vec3 b) { return vec3_new(a.x - b.x, a.y - b.y, a.z - b.z); }
+static inline vec3 vec3_mul(vec3 a, float s) { return vec3_new(a.x * s, a.y * s, a.z * s); }
+static inline float vec3_dot(vec3 a, vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+static inline vec3 vec3_cross(vec3 a, vec3 b) {
+    return vec3_new(
         a.y * b.z - a.z * b.y,
         a.z * b.x - a.x * b.z,
         a.x * b.y - a.y * b.x
-    };
+    );
+}
+static inline float vec3_length(vec3 v) { return sqrtf(vec3_dot(v, v)); }
+static inline vec3 vec3_normalize(vec3 v) {
+    float len = vec3_length(v);
+    return len > 1e-6f ? vec3_mul(v, 1.0f / len) : vec3_new(0.0f, 0.0f, 0.0f);
 }
 
-static inline float gl_length_v3(vec3 v) {
-    return sqrtf(gl_dot_v3(v, v));
-}
-
-static inline vec3 gl_normalize_v3(vec3 v) {
-    float len = gl_length_v3(v);
-    return len > 0.0f ? vec3_div_f(v, len) : (vec3){0.0f, 0.0f, 0.0f};
-}
-
-/* =========================================================================
- * 5. MATRIX OPERATIONS (mat4)
- * ========================================================================= */
-
+/* Matrix Helpers */
 static inline mat4 mat4_identity(void) {
-    mat4 res = {0};
+    mat4 res;
+    memset(res.m, 0, sizeof(res.m));
     res.m[0] = 1.0f; res.m[5] = 1.0f; res.m[10] = 1.0f; res.m[15] = 1.0f;
     return res;
 }
 
-static inline vec4 mat4_mul_v4(const mat4* restrict mat, vec4 v) {
-    return (vec4){
-        mat->m[0]*v.x + mat->m[4]*v.y + mat->m[8]*v.z  + mat->m[12]*v.w,
-        mat->m[1]*v.x + mat->m[5]*v.y + mat->m[9]*v.z  + mat->m[13]*v.w,
-        mat->m[2]*v.x + mat->m[6]*v.y + mat->m[10]*v.z + mat->m[14]*v.w,
-        mat->m[3]*v.x + mat->m[7]*v.y + mat->m[11]*v.z + mat->m[15]*v.w
-    };
-}
-
-static inline mat4 mat4_mul(const mat4* restrict a, const mat4* restrict b) {
-    mat4 res = {0};
-    for (int col = 0; col < 4; col++) {
-        for (int row = 0; row < 4; row++) {
+static inline mat4 mat4_mul(mat4 a, mat4 b) {
+    mat4 res;
+    for (int col = 0; col < 4; ++col) {
+        for (int row = 0; row < 4; ++row) {
             res.m[col * 4 + row] =
-                a->m[0 * 4 + row] * b->m[col * 4 + 0] +
-                a->m[1 * 4 + row] * b->m[col * 4 + 1] +
-                a->m[2 * 4 + row] * b->m[col * 4 + 2] +
-                a->m[3 * 4 + row] * b->m[col * 4 + 3];
+                a.m[0 * 4 + row] * b.m[col * 4 + 0] +
+                a.m[1 * 4 + row] * b.m[col * 4 + 1] +
+                a.m[2 * 4 + row] * b.m[col * 4 + 2] +
+                a.m[3 * 4 + row] * b.m[col * 4 + 3];
         }
     }
     return res;
 }
 
-#endif // GLANG_RUNTIME_H
+/* ============================================================================
+ * 3. VIRTUAL DATA STACK (GOOSE-INSPIRED LINEAR STACK MEMORY)
+ * ============================================================================ */
+
+typedef struct {
+    uint8_t* base;
+    size_t   capacity;
+    size_t   top;
+} GlangDataStack;
+
+static GlangDataStack g_dstack = { NULL, 0, 0 };
+
+static inline size_t glang_align_up(size_t val, size_t align) {
+    return (val + (align - 1)) & ~(align - 1);
+}
+
+static inline void glang_stack_init(size_t capacity_bytes) {
+    if (g_dstack.base != NULL) return;
+    g_dstack.capacity = capacity_bytes > 0 ? capacity_bytes : GLANG_DATA_STACK_SIZE;
+    g_dstack.base = (uint8_t*)malloc(g_dstack.capacity);
+    if (!g_dstack.base) {
+        fprintf(stderr, "[G-Lang Fatal] Failed to allocate %zu bytes for Data Stack.\n", g_dstack.capacity);
+        exit(EXIT_FAILURE);
+    }
+    g_dstack.top = 0;
+}
+
+static inline void glang_stack_shutdown(void) {
+    if (g_dstack.base) {
+        free(g_dstack.base);
+        g_dstack.base = NULL;
+        g_dstack.capacity = 0;
+        g_dstack.top = 0;
+    }
+}
+
+/* Save & restore stack frame markers on scope entry/exit */
+static inline size_t glang_stack_save(void) {
+    return g_dstack.top;
+}
+
+static inline void glang_stack_restore(size_t saved_top) {
+    if (saved_top > g_dstack.top) {
+        fprintf(stderr, "[G-Lang Fatal] Invalid stack frame restore (%zu > %zu).\n", saved_top, g_dstack.top);
+        exit(EXIT_FAILURE);
+    }
+    g_dstack.top = saved_top;
+}
+
+/* Raw aligned allocation at the top of the Data Stack */
+static inline void* glang_stack_alloc(size_t bytes) {
+    size_t aligned_top = glang_align_up(g_dstack.top, GLANG_STACK_ALIGN);
+    if (aligned_top + bytes > g_dstack.capacity) {
+        fprintf(stderr, "[G-Lang Fatal] Data Stack overflow! Requested %zu bytes (used %zu / %zu).\n",
+                bytes, aligned_top, g_dstack.capacity);
+        exit(EXIT_FAILURE);
+    }
+    void* ptr = g_dstack.base + aligned_top;
+    g_dstack.top = aligned_top + bytes;
+    return ptr;
+}
+
+/* ============================================================================
+ * 4. DYNAMIC STACK ARRAYS (.push(), .pop(), .len)
+ * ============================================================================
+ * Dynamic stack arrays live on the Data Stack. Pushing grows the array at the
+ * top of the Data Stack (or relocates it to the top if another allocation sits
+ * above it). Because relocations can move the buffer, the transpiler enforces
+ * at compile time that no active `link` points into an array during mutation.
+ * ============================================================================ */
+
+typedef struct {
+    void*  data;
+    size_t len;
+    size_t cap;
+    size_t elem_size;
+} GlangStackArray;
+
+static inline GlangStackArray glang_sarray_new(size_t elem_size, size_t initial_cap) {
+    GlangStackArray arr;
+    arr.elem_size = elem_size;
+    arr.len = 0;
+    arr.cap = initial_cap > 0 ? initial_cap : 8;
+    arr.data = glang_stack_alloc(arr.cap * elem_size);
+    return arr;
+}
+
+static inline void glang_sarray_ensure_cap(GlangStackArray* arr, size_t needed) {
+    if (needed <= arr->cap) return;
+
+    size_t new_cap = arr->cap > 0 ? arr->cap * 2 : 8;
+    while (new_cap < needed) new_cap *= 2;
+
+    size_t old_bytes = arr->cap * arr->elem_size;
+    size_t new_bytes = new_cap * arr->elem_size;
+
+    /* Check if this array is currently the topmost allocation on the Data Stack */
+    uint8_t* arr_end = (uint8_t*)arr->data + old_bytes;
+    uint8_t* stack_top_ptr = g_dstack.base + g_dstack.top;
+
+    if (arr_end == stack_top_ptr) {
+        /* Extend in-place at the top of the Data Stack */
+        size_t extra_bytes = new_bytes - old_bytes;
+        if (g_dstack.top + extra_bytes > g_dstack.capacity) {
+            fprintf(stderr, "[G-Lang Fatal] Data Stack overflow during array push.\n");
+            exit(EXIT_FAILURE);
+        }
+        g_dstack.top += extra_bytes;
+        arr->cap = new_cap;
+    } else {
+        /* Allocate new buffer at top of Data Stack and copy existing elements */
+        void* new_data = glang_stack_alloc(new_bytes);
+        if (arr->len > 0 && arr->data != NULL) {
+            memcpy(new_data, arr->data, arr->len * arr->elem_size);
+        }
+        arr->data = new_data;
+        arr->cap = new_cap;
+    }
+}
+
+static inline void glang_sarray_push_raw(GlangStackArray* arr, const void* elem_ptr) {
+    glang_sarray_ensure_cap(arr, arr->len + 1);
+    uint8_t* dst = (uint8_t*)arr->data + (arr->len * arr->elem_size);
+    memcpy(dst, elem_ptr, arr->elem_size);
+    arr->len++;
+}
+
+static inline void glang_sarray_pop_raw(GlangStackArray* arr, void* out_elem_ptr) {
+    if (arr->len == 0) {
+        fprintf(stderr, "[G-Lang Fatal] Attempted .pop() on an empty stack array!\n");
+        exit(EXIT_FAILURE);
+    }
+    arr->len--;
+    if (out_elem_ptr != NULL) {
+        uint8_t* src = (uint8_t*)arr->data + (arr->len * arr->elem_size);
+        memcpy(out_elem_ptr, src, arr->elem_size);
+    }
+    /* Reclaim stack bytes if this array sits at the very top of the Data Stack */
+    size_t cap_bytes = arr->cap * arr->elem_size;
+    if ((uint8_t*)arr->data + cap_bytes == g_dstack.base + g_dstack.top) {
+        /* Keep capacity reserved or shrink only on scope exit for O(1) push/pop */
+    }
+}
+
+static inline void* glang_sarray_at_raw(GlangStackArray* arr, size_t index) {
+    if (index >= arr->len) {
+        fprintf(stderr, "[G-Lang Fatal] Stack array index out of bounds (%zu >= %zu).\n", index, arr->len);
+        exit(EXIT_FAILURE);
+    }
+    return (uint8_t*)arr->data + (index * arr->elem_size);
+}
+
+/* Type-safe macros emitted by glangc.py */
+#define GLANG_SARRAY_NEW(T, cap)       glang_sarray_new(sizeof(T), (cap))
+#define GLANG_SARRAY_PUSH(arr, T, val) do { T _tmp = (val); glang_sarray_push_raw(&(arr), &_tmp); } while (0)
+#define GLANG_SARRAY_POP(arr, T)       ({ T _out; glang_sarray_pop_raw(&(arr), &_out); _out; })
+#define GLANG_SARRAY_POP_VOID(arr)     glang_sarray_pop_raw(&(arr), NULL)
+#define GLANG_SARRAY_GET(arr, T, idx)  (*(T*)glang_sarray_at_raw(&(arr), (idx)))
+#define GLANG_SARRAY_PTR(arr, T, idx)  ((T*)glang_sarray_at_raw(&(arr), (idx)))
+#define GLANG_SARRAY_LEN(arr)          ((arr).len)
+
+#endif /* GLANG_RUNTIME_H */
