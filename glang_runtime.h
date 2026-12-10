@@ -33,7 +33,7 @@ typedef struct { int32_t x, y, z, w; } ivec4;
 
 /* Column-major 4x4 matrix matching OpenGL / GLSL layout */
 typedef struct {
-    float m[16];
+	float m[16];
 } mat4;
 
 /* Constructors */
@@ -48,8 +48,8 @@ static inline vec2 vec2_mul(vec2 a, float s) { return vec2_new(a.x * s, a.y * s)
 static inline float vec2_dot(vec2 a, vec2 b) { return a.x * b.x + a.y * b.y; }
 static inline float vec2_length(vec2 v) { return sqrtf(vec2_dot(v, v)); }
 static inline vec2 vec2_normalize(vec2 v) {
-    float len = vec2_length(v);
-    return len > 1e-6f ? vec2_mul(v, 1.0f / len) : vec2_new(0.0f, 0.0f);
+	float len = vec2_length(v);
+	return len > 1e-6f ? vec2_mul(v, 1.0f / len) : vec2_new(0.0f, 0.0f);
 }
 
 static inline vec3 vec3_add(vec3 a, vec3 b) { return vec3_new(a.x + b.x, a.y + b.y, a.z + b.z); }
@@ -57,100 +57,122 @@ static inline vec3 vec3_sub(vec3 a, vec3 b) { return vec3_new(a.x - b.x, a.y - b
 static inline vec3 vec3_mul(vec3 a, float s) { return vec3_new(a.x * s, a.y * s, a.z * s); }
 static inline float vec3_dot(vec3 a, vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 static inline vec3 vec3_cross(vec3 a, vec3 b) {
-    return vec3_new(
-        a.y * b.z - a.z * b.y,
-        a.z * b.x - a.x * b.z,
-        a.x * b.y - a.y * b.x
-    );
+	return vec3_new(
+		a.y * b.z - a.z * b.y,
+		a.z * b.x - a.x * b.z,
+		a.x * b.y - a.y * b.x
+	);
 }
 static inline float vec3_length(vec3 v) { return sqrtf(vec3_dot(v, v)); }
 static inline vec3 vec3_normalize(vec3 v) {
-    float len = vec3_length(v);
-    return len > 1e-6f ? vec3_mul(v, 1.0f / len) : vec3_new(0.0f, 0.0f, 0.0f);
+	float len = vec3_length(v);
+	return len > 1e-6f ? vec3_mul(v, 1.0f / len) : vec3_new(0.0f, 0.0f, 0.0f);
 }
 
 /* Matrix Helpers */
 static inline mat4 mat4_identity(void) {
-    mat4 res;
-    memset(res.m, 0, sizeof(res.m));
-    res.m[0] = 1.0f; res.m[5] = 1.0f; res.m[10] = 1.0f; res.m[15] = 1.0f;
-    return res;
+	mat4 res;
+	memset(res.m, 0, sizeof(res.m));
+	res.m[0] = 1.0f; res.m[5] = 1.0f; res.m[10] = 1.0f; res.m[15] = 1.0f;
+	return res;
 }
 
 static inline mat4 mat4_mul(mat4 a, mat4 b) {
-    mat4 res;
-    for (int col = 0; col < 4; ++col) {
-        for (int row = 0; row < 4; ++row) {
-            res.m[col * 4 + row] =
-                a.m[0 * 4 + row] * b.m[col * 4 + 0] +
-                a.m[1 * 4 + row] * b.m[col * 4 + 1] +
-                a.m[2 * 4 + row] * b.m[col * 4 + 2] +
-                a.m[3 * 4 + row] * b.m[col * 4 + 3];
-        }
-    }
-    return res;
+	mat4 res;
+	for (int col = 0; col < 4; ++col) {
+		for (int row = 0; row < 4; ++row) {
+			res.m[col * 4 + row] =
+				a.m[0 * 4 + row] * b.m[col * 4 + 0] +
+				a.m[1 * 4 + row] * b.m[col * 4 + 1] +
+				a.m[2 * 4 + row] * b.m[col * 4 + 2] +
+				a.m[3 * 4 + row] * b.m[col * 4 + 3];
+		}
+	}
+	return res;
 }
+
+/* ============================================================================
+ * 2B. BORROWED SLICE TYPES (link T[])
+ * ============================================================================ */
+
+#define GLANG_DEFINE_SLICE(T, NAME) \
+    typedef struct {                \
+        T*     data;                \
+        size_t len;                 \
+    } gl_slice_##NAME
+
+GLANG_DEFINE_SLICE(bool,        bool);
+GLANG_DEFINE_SLICE(int32_t,     int);
+GLANG_DEFINE_SLICE(uint32_t,    uint);
+GLANG_DEFINE_SLICE(uint64_t,    uint64);
+GLANG_DEFINE_SLICE(float,       float);
+GLANG_DEFINE_SLICE(const char*, string);
+GLANG_DEFINE_SLICE(vec2,        vec2);
+GLANG_DEFINE_SLICE(vec3,        vec3);
+GLANG_DEFINE_SLICE(vec4,        vec4);
+GLANG_DEFINE_SLICE(mat4,        mat4);
+
 
 /* ============================================================================
  * 3. VIRTUAL DATA STACK (GOOSE-INSPIRED LINEAR STACK MEMORY)
  * ============================================================================ */
 
 typedef struct {
-    uint8_t* base;
-    size_t   capacity;
-    size_t   top;
+	uint8_t* base;
+	size_t   capacity;
+	size_t   top;
 } GlangDataStack;
 
 static GlangDataStack g_dstack = { NULL, 0, 0 };
 
 static inline size_t glang_align_up(size_t val, size_t align) {
-    return (val + (align - 1)) & ~(align - 1);
+	return (val + (align - 1)) & ~(align - 1);
 }
 
 static inline void glang_stack_init(size_t capacity_bytes) {
-    if (g_dstack.base != NULL) return;
-    g_dstack.capacity = capacity_bytes > 0 ? capacity_bytes : GLANG_DATA_STACK_SIZE;
-    g_dstack.base = (uint8_t*)malloc(g_dstack.capacity);
-    if (!g_dstack.base) {
-        fprintf(stderr, "[G-Lang Fatal] Failed to allocate %zu bytes for Data Stack.\n", g_dstack.capacity);
-        exit(EXIT_FAILURE);
-    }
-    g_dstack.top = 0;
+	if (g_dstack.base != NULL) return;
+	g_dstack.capacity = capacity_bytes > 0 ? capacity_bytes : GLANG_DATA_STACK_SIZE;
+	g_dstack.base = (uint8_t*)malloc(g_dstack.capacity);
+	if (!g_dstack.base) {
+		fprintf(stderr, "[G-Lang Fatal] Failed to allocate %zu bytes for Data Stack.\n", g_dstack.capacity);
+		exit(EXIT_FAILURE);
+	}
+	g_dstack.top = 0;
 }
 
 static inline void glang_stack_shutdown(void) {
-    if (g_dstack.base) {
-        free(g_dstack.base);
-        g_dstack.base = NULL;
-        g_dstack.capacity = 0;
-        g_dstack.top = 0;
-    }
+	if (g_dstack.base) {
+		free(g_dstack.base);
+		g_dstack.base = NULL;
+		g_dstack.capacity = 0;
+		g_dstack.top = 0;
+	}
 }
 
 /* Save & restore stack frame markers on scope entry/exit */
 static inline size_t glang_stack_save(void) {
-    return g_dstack.top;
+	return g_dstack.top;
 }
 
 static inline void glang_stack_restore(size_t saved_top) {
-    if (saved_top > g_dstack.top) {
-        fprintf(stderr, "[G-Lang Fatal] Invalid stack frame restore (%zu > %zu).\n", saved_top, g_dstack.top);
-        exit(EXIT_FAILURE);
-    }
-    g_dstack.top = saved_top;
+	if (saved_top > g_dstack.top) {
+		fprintf(stderr, "[G-Lang Fatal] Invalid stack frame restore (%zu > %zu).\n", saved_top, g_dstack.top);
+		exit(EXIT_FAILURE);
+	}
+	g_dstack.top = saved_top;
 }
 
 /* Raw aligned allocation at the top of the Data Stack */
 static inline void* glang_stack_alloc(size_t bytes) {
-    size_t aligned_top = glang_align_up(g_dstack.top, GLANG_STACK_ALIGN);
-    if (aligned_top + bytes > g_dstack.capacity) {
-        fprintf(stderr, "[G-Lang Fatal] Data Stack overflow! Requested %zu bytes (used %zu / %zu).\n",
-                bytes, aligned_top, g_dstack.capacity);
-        exit(EXIT_FAILURE);
-    }
-    void* ptr = g_dstack.base + aligned_top;
-    g_dstack.top = aligned_top + bytes;
-    return ptr;
+	size_t aligned_top = glang_align_up(g_dstack.top, GLANG_STACK_ALIGN);
+	if (aligned_top + bytes > g_dstack.capacity) {
+		fprintf(stderr, "[G-Lang Fatal] Data Stack overflow! Requested %zu bytes (used %zu / %zu).\n",
+				bytes, aligned_top, g_dstack.capacity);
+		exit(EXIT_FAILURE);
+	}
+	void* ptr = g_dstack.base + aligned_top;
+	g_dstack.top = aligned_top + bytes;
+	return ptr;
 }
 
 /* ============================================================================
@@ -163,84 +185,84 @@ static inline void* glang_stack_alloc(size_t bytes) {
  * ============================================================================ */
 
 typedef struct {
-    void*  data;
-    size_t len;
-    size_t cap;
-    size_t elem_size;
+	void*  data;
+	size_t len;
+	size_t cap;
+	size_t elem_size;
 } GlangStackArray;
 
 static inline GlangStackArray glang_sarray_new(size_t elem_size, size_t initial_cap) {
-    GlangStackArray arr;
-    arr.elem_size = elem_size;
-    arr.len = 0;
-    arr.cap = initial_cap > 0 ? initial_cap : 8;
-    arr.data = glang_stack_alloc(arr.cap * elem_size);
-    return arr;
+	GlangStackArray arr;
+	arr.elem_size = elem_size;
+	arr.len = 0;
+	arr.cap = initial_cap > 0 ? initial_cap : 8;
+	arr.data = glang_stack_alloc(arr.cap * elem_size);
+	return arr;
 }
 
 static inline void glang_sarray_ensure_cap(GlangStackArray* arr, size_t needed) {
-    if (needed <= arr->cap) return;
+	if (needed <= arr->cap) return;
 
-    size_t new_cap = arr->cap > 0 ? arr->cap * 2 : 8;
-    while (new_cap < needed) new_cap *= 2;
+	size_t new_cap = arr->cap > 0 ? arr->cap * 2 : 8;
+	while (new_cap < needed) new_cap *= 2;
 
-    size_t old_bytes = arr->cap * arr->elem_size;
-    size_t new_bytes = new_cap * arr->elem_size;
+	size_t old_bytes = arr->cap * arr->elem_size;
+	size_t new_bytes = new_cap * arr->elem_size;
 
-    /* Check if this array is currently the topmost allocation on the Data Stack */
-    uint8_t* arr_end = (uint8_t*)arr->data + old_bytes;
-    uint8_t* stack_top_ptr = g_dstack.base + g_dstack.top;
+	/* Check if this array is currently the topmost allocation on the Data Stack */
+	uint8_t* arr_end = (uint8_t*)arr->data + old_bytes;
+	uint8_t* stack_top_ptr = g_dstack.base + g_dstack.top;
 
-    if (arr_end == stack_top_ptr) {
-        /* Extend in-place at the top of the Data Stack */
-        size_t extra_bytes = new_bytes - old_bytes;
-        if (g_dstack.top + extra_bytes > g_dstack.capacity) {
-            fprintf(stderr, "[G-Lang Fatal] Data Stack overflow during array push.\n");
-            exit(EXIT_FAILURE);
-        }
-        g_dstack.top += extra_bytes;
-        arr->cap = new_cap;
-    } else {
-        /* Allocate new buffer at top of Data Stack and copy existing elements */
-        void* new_data = glang_stack_alloc(new_bytes);
-        if (arr->len > 0 && arr->data != NULL) {
-            memcpy(new_data, arr->data, arr->len * arr->elem_size);
-        }
-        arr->data = new_data;
-        arr->cap = new_cap;
-    }
+	if (arr_end == stack_top_ptr) {
+		/* Extend in-place at the top of the Data Stack */
+		size_t extra_bytes = new_bytes - old_bytes;
+		if (g_dstack.top + extra_bytes > g_dstack.capacity) {
+			fprintf(stderr, "[G-Lang Fatal] Data Stack overflow during array push.\n");
+			exit(EXIT_FAILURE);
+		}
+		g_dstack.top += extra_bytes;
+		arr->cap = new_cap;
+	} else {
+		/* Allocate new buffer at top of Data Stack and copy existing elements */
+		void* new_data = glang_stack_alloc(new_bytes);
+		if (arr->len > 0 && arr->data != NULL) {
+			memcpy(new_data, arr->data, arr->len * arr->elem_size);
+		}
+		arr->data = new_data;
+		arr->cap = new_cap;
+	}
 }
 
 static inline void glang_sarray_push_raw(GlangStackArray* arr, const void* elem_ptr) {
-    glang_sarray_ensure_cap(arr, arr->len + 1);
-    uint8_t* dst = (uint8_t*)arr->data + (arr->len * arr->elem_size);
-    memcpy(dst, elem_ptr, arr->elem_size);
-    arr->len++;
+	glang_sarray_ensure_cap(arr, arr->len + 1);
+	uint8_t* dst = (uint8_t*)arr->data + (arr->len * arr->elem_size);
+	memcpy(dst, elem_ptr, arr->elem_size);
+	arr->len++;
 }
 
 static inline void glang_sarray_pop_raw(GlangStackArray* arr, void* out_elem_ptr) {
-    if (arr->len == 0) {
-        fprintf(stderr, "[G-Lang Fatal] Attempted .pop() on an empty stack array!\n");
-        exit(EXIT_FAILURE);
-    }
-    arr->len--;
-    if (out_elem_ptr != NULL) {
-        uint8_t* src = (uint8_t*)arr->data + (arr->len * arr->elem_size);
-        memcpy(out_elem_ptr, src, arr->elem_size);
-    }
-    /* Reclaim stack bytes if this array sits at the very top of the Data Stack */
-    size_t cap_bytes = arr->cap * arr->elem_size;
-    if ((uint8_t*)arr->data + cap_bytes == g_dstack.base + g_dstack.top) {
-        /* Keep capacity reserved or shrink only on scope exit for O(1) push/pop */
-    }
+	if (arr->len == 0) {
+		fprintf(stderr, "[G-Lang Fatal] Attempted .pop() on an empty stack array!\n");
+		exit(EXIT_FAILURE);
+	}
+	arr->len--;
+	if (out_elem_ptr != NULL) {
+		uint8_t* src = (uint8_t*)arr->data + (arr->len * arr->elem_size);
+		memcpy(out_elem_ptr, src, arr->elem_size);
+	}
+	/* Reclaim stack bytes if this array sits at the very top of the Data Stack */
+	size_t cap_bytes = arr->cap * arr->elem_size;
+	if ((uint8_t*)arr->data + cap_bytes == g_dstack.base + g_dstack.top) {
+		/* Keep capacity reserved or shrink only on scope exit for O(1) push/pop */
+	}
 }
 
 static inline void* glang_sarray_at_raw(GlangStackArray* arr, size_t index) {
-    if (index >= arr->len) {
-        fprintf(stderr, "[G-Lang Fatal] Stack array index out of bounds (%zu >= %zu).\n", index, arr->len);
-        exit(EXIT_FAILURE);
-    }
-    return (uint8_t*)arr->data + (index * arr->elem_size);
+	if (index >= arr->len) {
+		fprintf(stderr, "[G-Lang Fatal] Stack array index out of bounds (%zu >= %zu).\n", index, arr->len);
+		exit(EXIT_FAILURE);
+	}
+	return (uint8_t*)arr->data + (index * arr->elem_size);
 }
 
 /* Type-safe macros emitted by glangc.py */
