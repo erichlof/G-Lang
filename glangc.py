@@ -591,19 +591,22 @@ class C99CodeGen:
 		self.indent = 0
 		self.out: List[str] = []
 		self.shaders: Dict[str, ShaderDecl] = {}
-		self.link_borrows: List[Dict[str, str]] = []  # link_var -> target_stack_array
-		self.slice_types: set = set()
-
-	def emit(self, line: str = ""):
-		self.out.append(("    " * self.indent) + line)
+		self.link_borrows: List[Dict[str, str]] = []
 
 	def push_scope(self):
-	    self.scopes.append({})
-	    self.link_borrows.append({})
+		self.scopes.append({})
+		self.link_borrows.append({})
 
 	def pop_scope(self):
-	    self.scopes.pop()
-	    self.link_borrows.pop()
+		self.scopes.pop()
+		self.link_borrows.pop()
+
+	def check_link_borrow(self, arr_name: str, method: str):
+		for scope_links in self.link_borrows:
+			for lk, target in scope_links.items():
+				if target == arr_name:
+					raise MemoryError(f"Cannot mutate '{arr_name}.{method}()' while link '{lk}' is active.")
+
 
 	def declare_var(self, name: str, vtype: str, storage: str):
 		self.scopes[-1][name] = (vtype, storage)
