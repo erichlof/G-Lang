@@ -592,6 +592,10 @@ class C99CodeGen:
 		self.out: List[str] = []
 		self.shaders: Dict[str, ShaderDecl] = {}
 		self.link_borrows: List[Dict[str, str]] = []
+		self.slice_types: set = set()
+
+	def emit(self, line: str = ""):
+		self.out.append(("    " * self.indent) + line)
 
 	def push_scope(self):
 		self.scopes.append({})
@@ -606,7 +610,6 @@ class C99CodeGen:
 			for lk, target in scope_links.items():
 				if target == arr_name:
 					raise MemoryError(f"Cannot mutate '{arr_name}.{method}()' while link '{lk}' is active.")
-
 
 	def declare_var(self, name: str, vtype: str, storage: str):
 		self.scopes[-1][name] = (vtype, storage)
@@ -636,7 +639,7 @@ class C99CodeGen:
 				self.structs[node.name] = {f.name: f.ftype.base for f in node.fields}
 			elif isinstance(node, (ExternDecl, FuncDecl)):
 				self.funcs[node.name] = (node.ret_type.base, node.params)
-			elif isinstance(node, ShaderDecl):            
+			elif isinstance(node, ShaderDecl):
 				self.shaders[node.name] = node
 
 		# Pass 2: Emit declarations
@@ -736,13 +739,13 @@ class C99CodeGen:
 
 		has_stack_alloc = self.block_has_stack(node.body)
 		if has_stack_alloc:
-			self.emit("size_t _gl_sp = gl_stack_save();")
+			self.emit("size_t _gl_sp = glang_stack_save();")
 
 		for stmt in node.body:
 			self.emit_stmt(stmt, restore_sp=has_stack_alloc)
 
 		if has_stack_alloc and node.ret_type.base == "void":
-			self.emit("gl_stack_restore(_gl_sp);")
+			self.emit("glang_stack_restore(_gl_sp);")
 
 		self.indent -= 1
 		self.emit("}")
@@ -754,32 +757,46 @@ class C99CodeGen:
 
 	def emit_stmt(self, stmt: object, restore_sp: bool = False):
 		if isinstance(stmt, VarDecl):
-		    if stmt.vtype.storage == "stack" and stmt.vtype.is_array:
-		        ct = self.c_type(stmt.vtype)
-		        cap = self.emit_expr(stmt.vtype.array_size) if stmt.vtype.array_size else "8"
-		        self.declare_var(stmt.name, f"{stmt.vtype.base}[]", "stack")
-		        self.emit(f"GlangStackArray {stmt.name} = GLANG_SARRAY_NEW({ct}, {cap});")
-		    elif stmt.vtype.storage == "link":
-		        ct = self.c_type(stmt.vtype)
-		        self.declare_var(stmt.name, stmt.vtype.base, "link")
-		        if isinstance(stmt.init, IndexExpr) and isinstance(stmt.init.obj, Ident):
-		            target = stmt.init.obj.name
-		            self.link_borrows[-1][stmt.name] = target
-		            idx_c = self.emit_expr(stmt.init.index)
-		            self.emit(f"{ct}* {stmt.name} = GLANG_SARRAY_PTR({target}, {ct}, {idx_c});")
+			if stmt.vtype.storage == "stack" and stmt.vtype.is_array:
+				ct = self.c_type(stmt.vtype)
+				cap = self.emit_expr(stmt.vtype.array_size) if stmt.vtype.array_size else "8"
+				self.declare_var(stmt.name, f"{stmt.vtype.base}[]", "stack")
+				self.emit(f"GlangStackArray {stmt.name} = GLANG_SARRAY_NEW({ct}, {cap});")
+			elif stmt.vtype.storage == "link":
+				ct = self.c_type(stmt.vtype)
+				self.declare_var(stmt.name, stmt.vtype.base, "link")
+				if isinstance(stmt.init, IndexExpr) and isinstance(stmt.init.obj, Ident):
+					target = stmt.init.obj.name
+					self.link_borrows[-1][stmt.name] = target
+					idx_c = self.emit_expr(stmt.init.index)
+					self.emit(f"{ct}* {stmt.name} = GLANG_SARRAY_PTR({target}, {ct}, {idx_c});")
+			else:
+				ct = self.c_type(stmt.vtype)
+				self.declare_var(stmt.name, stmt.vtype.base, "val")
+				if stmt.init is not None:
+					self.emit(f"{ct} {stmt.name} = {self.emit_expr(stmt.init)};")
+				else:
+					self.emit(f"{ct} {stmt.name};")
 		elif isinstance(stmt, ReturnStmt):
 			if stmt.expr is not None:
 				val_code = self.emit_expr(stmt.expr)
 				if restore_sp:
-					self.emit("gl_stack_restore(_gl_sp);")
+					self.emit("glang_stack_restore(_gl_sp);")
 				self.emit(f"return {val_code};")
 			else:
 				if restore_sp:
-					self.emit("gl_stack_restore(_gl_sp);")
+					self.emit("glang_stack_restore(_gl_sp);")
 				self.emit("return;")
 		elif isinstance(stmt, BreakStmt):
 			self.emit("break;")
 		elif isinstance(stmt, ExprStmt):
+			if isinstance(stmt.expr, CallExpr) and stmt.expr.callee.endswith(".pop"):
+				arr_name = stmt.expr.callee.split(".", 1)[0]
+				_, st = self.lookup_var(arr_name)
+				if st == "stack":
+					self.check_link_borrow(arr_name, "pop")
+					self.emit(f"GLANG_SARRAY_POP_VOID({arr_name});")
+					return
 			self.emit(f"{self.emit_expr(stmt.expr)};")
 		elif isinstance(stmt, IfStmt):
 			cond = self.emit_expr(stmt.cond)
@@ -822,6 +839,7 @@ class C99CodeGen:
 			self.emit("}")
 			self.pop_scope()
 
+
 	def emit_expr(self, expr: object) -> str:
 		if isinstance(expr, Literal):
 			if expr.kind == "float":
@@ -844,32 +862,28 @@ class C99CodeGen:
 				return f"vec3_mul_f({inner}, -1.0f)"
 			return f"{inner}{expr.op}" if expr.postfix else f"({expr.op}{inner})"
 
-		       if isinstance(expr, MemberExpr):
-		            obj_code = self.emit_expr(expr.obj)
-		            ot = expr.obj.inferred_type
+		if isinstance(expr, MemberExpr):
+			obj_code = self.emit_expr(expr.obj)
+			ot = expr.obj.inferred_type
+			if isinstance(expr.obj, Ident) and self.lookup_var(expr.obj.name)[1] == "stack" and ot.endswith("[]") and expr.member == "len":
+				expr.inferred_type = "uint64"
+				return f"GLANG_SARRAY_LEN({obj_code})"
 		
-		            # Check if accessing .len on a dynamic stack array
-		            if isinstance(expr.obj, Ident):
-		                _, obj_storage = self.lookup_var(expr.obj.name)
-		                if obj_storage == "stack" and ot.endswith("[]") and expr.member == "len":
-		                    expr.inferred_type = "uint64"
-		                    return f"GLANG_SARRAY_LEN({obj_code})"
-		
-		            if ot in ("vec2", "vec3", "vec4", "uvec3", "ivec2", "ivec3"):
-		                mapped = "".join(SWIZZLE_MAP.get(ch, ch) for ch in expr.member)
-		                if len(mapped) == 1:
-		                    expr.inferred_type = (
-		                        "uint" if ot.startswith("u")
-		                        else ("int" if ot.startswith("i") else "float")
-		                    )
-		                    return f"{obj_code}.{mapped}"
-		                if len(mapped) == 2:
-		                    expr.inferred_type = "vec2"
-		                    return f"vec2_make({obj_code}.{mapped[0]}, {obj_code}.{mapped[1]})"
-		
-		            if ot in self.structs:
-		                expr.inferred_type = self.structs[ot][expr.member]
-		                return f"{obj_code}.{expr.member}"
+			if ot in ("vec2", "vec3", "vec4", "uvec3", "ivec2", "ivec3"):
+				mapped = "".join(SWIZZLE_MAP.get(ch, ch) for ch in expr.member)
+				if len(mapped) == 1:
+					expr.inferred_type = (
+						"uint" if ot.startswith("u")
+						else ("int" if ot.startswith("i") else "float")
+					)
+					return f"{obj_code}.{mapped}"
+				if len(mapped) == 2:
+					expr.inferred_type = "vec2"
+					return f"vec2_make({obj_code}.{mapped[0]}, {obj_code}.{mapped[1]})"
+
+			if ot in self.structs:
+				expr.inferred_type = self.structs[ot][expr.member]
+				return f"{obj_code}.{expr.member}"
 
         if isinstance(expr, IndexExpr):
             obj_code = self.emit_expr(expr.obj)
