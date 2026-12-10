@@ -591,15 +591,19 @@ class C99CodeGen:
 		self.indent = 0
 		self.out: List[str] = []
 		self.shaders: Dict[str, ShaderDecl] = {}
+		self.link_borrows: List[Dict[str, str]] = []  # link_var -> target_stack_array
+		self.slice_types: set = set()
 
 	def emit(self, line: str = ""):
 		self.out.append(("    " * self.indent) + line)
 
 	def push_scope(self):
-		self.scopes.append({})
+	    self.scopes.append({})
+	    self.link_borrows.append({})
 
 	def pop_scope(self):
-		self.scopes.pop()
+	    self.scopes.pop()
+	    self.link_borrows.pop()
 
 	def declare_var(self, name: str, vtype: str, storage: str):
 		self.scopes[-1][name] = (vtype, storage)
@@ -646,10 +650,10 @@ class C99CodeGen:
 		# Emit C entry point wrapping G-Lang's main
 		self.emit("int main(int argc, char** argv) {")
 		self.indent += 1
-		self.emit("gl_stack_init(1024ULL * 1024ULL * 1024ULL); // 1 GB Virtual Data Stack")
+		self.emit("glang_stack_init(1024ULL * 1024ULL * 1024ULL);")
 		self.emit("gl_slice_string args = { (const char**)argv, (size_t)argc };")
 		self.emit("int32_t code = gl_user_main(args);")
-		self.emit("gl_stack_shutdown();")
+		self.emit("glang_stack_shutdown();")
 		self.emit("return (int)code;")
 		self.indent -= 1
 		self.emit("}")
@@ -747,20 +751,19 @@ class C99CodeGen:
 
 	def emit_stmt(self, stmt: object, restore_sp: bool = False):
 		if isinstance(stmt, VarDecl):
-			if stmt.vtype.storage == "stack" and stmt.vtype.is_array:
-				ct = self.c_type(stmt.vtype)
-				sz_code = self.emit_expr(stmt.vtype.array_size)
-				self.declare_var(stmt.name, f"{stmt.vtype.base}[]", "stack")
-				self.emit(f"size_t _{stmt.name}_len = (size_t)({sz_code});")
-				self.emit(f"{ct}* {stmt.name} = ({ct}*)gl_stack_alloc(_{stmt.name}_len * sizeof({ct}));")
-			else:
-				ct = self.c_type(stmt.vtype)
-				self.declare_var(stmt.name, stmt.vtype.base, stmt.vtype.storage)
-				if stmt.init is not None:
-					init_code = self.emit_expr(stmt.init)
-					self.emit(f"{ct} {stmt.name} = {init_code};")
-				else:
-					self.emit(f"{ct} {stmt.name} = {{0}};")
+		    if stmt.vtype.storage == "stack" and stmt.vtype.is_array:
+		        ct = self.c_type(stmt.vtype)
+		        cap = self.emit_expr(stmt.vtype.array_size) if stmt.vtype.array_size else "8"
+		        self.declare_var(stmt.name, f"{stmt.vtype.base}[]", "stack")
+		        self.emit(f"GlangStackArray {stmt.name} = GLANG_SARRAY_NEW({ct}, {cap});")
+		    elif stmt.vtype.storage == "link":
+		        ct = self.c_type(stmt.vtype)
+		        self.declare_var(stmt.name, stmt.vtype.base, "link")
+		        if isinstance(stmt.init, IndexExpr) and isinstance(stmt.init.obj, Ident):
+		            target = stmt.init.obj.name
+		            self.link_borrows[-1][stmt.name] = target
+		            idx_c = self.emit_expr(stmt.init.index)
+		            self.emit(f"{ct}* {stmt.name} = GLANG_SARRAY_PTR({target}, {ct}, {idx_c});")
 		elif isinstance(stmt, ReturnStmt):
 			if stmt.expr is not None:
 				val_code = self.emit_expr(stmt.expr)
@@ -905,6 +908,22 @@ class C99CodeGen:
 			if "." in fn:
 				obj_name, method = fn.split(".", 1)
 				obj_type, _ = self.lookup_var(obj_name)
+
+				if storage == "stack" and obj_type.endswith("[]"):
+				    elem_t = obj_type[:-2]
+				    ct = TYPE_MAP.get(elem_t, elem_t)
+				    if method in ("push", "pop"):
+				        for scope_links in self.link_borrows:
+				            for lk, target in scope_links.items():
+				                if target == obj_name:
+				                    raise MemoryError(f"Cannot mutate '{obj_name}.{method}()' while link '{lk}' is active.")
+				    if method == "push":
+				        expr.inferred_type = "void"
+				        return f"GLANG_SARRAY_PUSH({obj_name}, {ct}, {arg_codes[0]})"
+				    if method == "pop":
+				        expr.inferred_type = elem_t
+				        return f"GLANG_SARRAY_POP({obj_name}, {ct})"
+
 				if obj_type == "Shader":
 					if method == "use":
 						expr.inferred_type = "void"
