@@ -913,8 +913,10 @@ class C99CodeGen:
 		if isinstance(expr, IndexExpr):
 			obj_code = self.emit_expr(expr.obj)
 			idx_code = self.emit_expr(expr.index)
-			elem_t = expr.obj.inferred_type[:-2] if expr.obj.inferred_type.endswith("[]") else expr.obj.inferred_type
+			ot = expr.obj.inferred_type
+			elem_t = ot[:-2] if ot.endswith("[]") else ot
 			expr.inferred_type = elem_t
+
 			if isinstance(expr.obj, Ident) and ot.endswith("[]"):
 				_, obj_storage = self.lookup_var(expr.obj.name)
 				if obj_storage == "stack":
