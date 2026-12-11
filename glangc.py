@@ -128,6 +128,10 @@ class ForStmt:
 @dataclass
 class BreakStmt:
 	pass
+	
+@dataclass
+class BlockStmt:
+	stmts: List[object]
 
 @dataclass
 class ExprStmt:
@@ -373,6 +377,8 @@ class Parser:
 
 	def parse_stmt(self) -> object:
 		t = self.cur()
+		if t.val == "{":
+			return BlockStmt(self.parse_block())
 		if t.val == "return":
 			self.eat()
 			expr = None if self.cur().val == ";" else self.parse_expr()
@@ -794,6 +800,15 @@ class C99CodeGen:
 				self.emit("return;")
 		elif isinstance(stmt, BreakStmt):
 			self.emit("break;")
+		elif isinstance(stmt, BlockStmt):
+			self.push_scope()
+			self.emit("{")
+			self.indent += 1
+			for s in stmt.stmts:
+				self.emit_stmt(s, restore_sp)
+			self.indent -= 1
+			self.emit("}")
+			self.pop_scope()
 		elif isinstance(stmt, ExprStmt):
 			if isinstance(stmt.expr, CallExpr) and stmt.expr.callee.endswith(".pop"):
 				arr_name = stmt.expr.callee.split(".", 1)[0]
@@ -870,10 +885,15 @@ class C99CodeGen:
 		if isinstance(expr, MemberExpr):
 			obj_code = self.emit_expr(expr.obj)
 			ot = expr.obj.inferred_type
-			if isinstance(expr.obj, Ident) and self.lookup_var(expr.obj.name)[1] == "stack" and ot.endswith("[]") and expr.member == "len":
-				expr.inferred_type = "uint64"
-				return f"GLANG_SARRAY_LEN({obj_code})"
-		
+			if isinstance(expr.obj, Ident) and ot.endswith("[]") and expr.member == "len":
+				_, obj_storage = self.lookup_var(expr.obj.name)
+				if obj_storage == "stack":
+					expr.inferred_type = "uint64"
+					return f"GLANG_SARRAY_LEN({obj_code})"
+				if obj_storage == "link":
+					expr.inferred_type = "uint64"
+					return f"{obj_code}.len"
+					
 			if ot in ("vec2", "vec3", "vec4", "uvec3", "ivec2", "ivec3"):
 				mapped = "".join(SWIZZLE_MAP.get(ch, ch) for ch in expr.member)
 				if len(mapped) == 1:
@@ -895,8 +915,14 @@ class C99CodeGen:
 			idx_code = self.emit_expr(expr.index)
 			elem_t = expr.obj.inferred_type[:-2] if expr.obj.inferred_type.endswith("[]") else expr.obj.inferred_type
 			expr.inferred_type = elem_t
-			if isinstance(expr.obj, Ident) and self.lookup_var(expr.obj.name)[1] == "stack" and expr.obj.inferred_type.endswith("[]"):
-				return f"GLANG_SARRAY_GET({obj_code}, {TYPE_MAP.get(elem_t, elem_t)}, {idx_code})"
+			if isinstance(expr.obj, Ident) and ot.endswith("[]"):
+				_, obj_storage = self.lookup_var(expr.obj.name)
+				if obj_storage == "stack":
+					ct = TYPE_MAP.get(elem_t, elem_t)
+					return f"GLANG_SARRAY_GET({obj_code}, {ct}, {idx_code})"
+				if obj_storage == "link":
+					return f"{obj_code}.data[{idx_code}]"
+
 			return f"{obj_code}[{idx_code}]"
 			
 		if isinstance(expr, BinaryOp):
@@ -1017,9 +1043,18 @@ class C99CodeGen:
 						p = params[idx]
 						if p.ptype.storage == "link" and p.ptype.is_array:
 							raw_name = expr.args[idx].name
-							lowered_args.append(
-								f"(gl_slice_{p.ptype.base}){{ {raw_name}, _{raw_name}_len }}"
-							)
+							_, arg_storage = self.lookup_var(raw_name)
+							ct = TYPE_MAP.get(p.ptype.base, p.ptype.base)
+							if arg_storage == "stack":
+								lowered_args.append(
+									f"(gl_slice_{p.ptype.base}){{ ({ct}*){raw_name}.data, {raw_name}.len }}"
+								)
+							elif arg_storage == "link":
+								lowered_args.append(raw_name)
+							else:
+								lowered_args.append(
+									f"(gl_slice_{p.ptype.base}){{ {raw_name}, _{raw_name}_len }}"
+								)
 						elif p.qual in ("out", "inout") or p.ptype.base == "mat4":
 							lowered_args.append(f"&({ac})")
 						else:
