@@ -1037,7 +1037,7 @@ class C99CodeGen:
 
 			if fn in self.structs:
 				expr.inferred_type = fn
-				return f"({fn}){{{', '.join(arg_codes)}}}"
+				return f"(({fn}){{{', '.join(arg_codes)}}})"
 
 			if fn in self.funcs:
 				ret_t, params = self.funcs[fn]
