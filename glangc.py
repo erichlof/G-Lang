@@ -873,6 +873,15 @@ class C99CodeGen:
 			self.indent -= 1
 			self.emit("}")
 			self.pop_scope()
+		elif isinstance(stmt, ExprStmt):
+			if isinstance(stmt.expr, CallExpr) and stmt.expr.callee.endswith(".pop"):
+				arr_name = stmt.expr.callee.split(".", 1)[0]
+				_, st = self.lookup_var(arr_name)
+				if st == "stack":
+					self.check_link_borrow(arr_name, "pop")
+					self.emit(f"GLANG_SARRAY_POP_VOID({arr_name});")
+					return
+			self.emit(f"{self.emit_expr(stmt.expr)};")
 
 	def emit_expr(self, expr: object) -> str:
 		if isinstance(expr, Literal):
