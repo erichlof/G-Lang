@@ -703,6 +703,7 @@ class C99CodeGen:
 			self.emit(f"{self.c_type(f.ftype)} {f.name};")
 		self.indent -= 1
 		self.emit(f"}} {node.name};")
+		self.emit(f"GLANG_DEFINE_SLICE({node.name}, {node.name});")
 		self.emit("")
 
 	def format_param(self, p: Param) -> str:
@@ -908,6 +909,8 @@ class C99CodeGen:
 
 			if ot in self.structs:
 				expr.inferred_type = self.structs[ot][expr.member]
+				if isinstance(expr.obj, Ident) and self.lookup_var(expr.obj.name)[1] == "link":
+					return f"{expr.obj.name}->{expr.member}"
 				return f"{obj_code}.{expr.member}"
 
 		if isinstance(expr, IndexExpr):
