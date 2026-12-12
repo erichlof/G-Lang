@@ -604,6 +604,9 @@ class C99CodeGen:
 		self.shaders: Dict[str, ShaderDecl] = {}
 		self.link_borrows: List[Dict[str, str]] = []
 		self.slice_types: set = set()
+		self.sp_counter: int = 0
+		self.sp_stack: List[str] = []
+		self.loop_sp_depths: List[int] = []
 
 	def emit(self, line: str = ""):
 		self.out.append(("    " * self.indent) + line)
@@ -748,24 +751,45 @@ class C99CodeGen:
 
 		self.emit(f"{ret_c} {fname}({param_str}) {{")
 		self.indent += 1
+		self.sp_counter = 0
+		self.sp_stack.clear()
+		self.loop_sp_depths.clear()
 
-		has_stack_alloc = self.block_has_stack(node.body)
-		if has_stack_alloc:
-			self.emit("size_t _gl_sp = glang_stack_save();")
-
-		for stmt in node.body:
-			self.emit_stmt(stmt, restore_sp=has_stack_alloc)
-
-		if has_stack_alloc and node.ret_type.base == "void":
-			self.emit("glang_stack_restore(_gl_sp);")
+		self.emit_scoped_body(node.body, is_loop=False, is_func_void=(node.ret_type.base == "void"))
 
 		self.indent -= 1
 		self.emit("}")
 		self.emit("")
 		self.pop_scope()
 
+
 	def block_has_stack(self, stmts: List[object]) -> bool:
 		return any(isinstance(s, VarDecl) and s.vtype.storage == "stack" for s in stmts)
+
+	def emit_scoped_body(self, stmts: List[object], is_loop: bool = False, is_func_void: bool = False):
+		has_stack = self.block_has_stack(stmts)
+		sp_var = None
+		if has_stack:
+			sp_var = f"_gl_sp_{self.sp_counter}"
+			self.sp_counter += 1
+			self.sp_stack.append(sp_var)
+			self.emit(f"size_t {sp_var} = glang_stack_save();")
+
+		if is_loop:
+			self.loop_sp_depths.append(len(self.sp_stack) - (1 if has_stack else 0))
+
+		for s in stmts:
+			self.emit_stmt(s)
+
+		if is_loop:
+			self.loop_sp_depths.pop()
+
+		if has_stack:
+			if not is_func_void:
+				self.emit(f"glang_stack_restore({sp_var});")
+			else:
+				self.emit(f"glang_stack_restore({sp_var});")
+			self.sp_stack.pop()
 
 	def emit_stmt(self, stmt: object, restore_sp: bool = False):
 		if isinstance(stmt, VarDecl):
@@ -792,53 +816,44 @@ class C99CodeGen:
 		elif isinstance(stmt, ReturnStmt):
 			if stmt.expr is not None:
 				val_code = self.emit_expr(stmt.expr)
-				if restore_sp:
-					self.emit("glang_stack_restore(_gl_sp);")
+				if self.sp_stack:
+					self.emit(f"glang_stack_restore({self.sp_stack[0]});")
 				self.emit(f"return {val_code};")
 			else:
-				if restore_sp:
-					self.emit("glang_stack_restore(_gl_sp);")
+				if self.sp_stack:
+					self.emit(f"glang_stack_restore({self.sp_stack[0]});")
 				self.emit("return;")
 		elif isinstance(stmt, BreakStmt):
+			if self.loop_sp_depths:
+				target_depth = self.loop_sp_depths[-1]
+				if len(self.sp_stack) > target_depth:
+					self.emit(f"glang_stack_restore({self.sp_stack[target_depth]});")
 			self.emit("break;")
 		elif isinstance(stmt, BlockStmt):
 			self.push_scope()
 			self.emit("{")
 			self.indent += 1
-			for s in stmt.stmts:
-				self.emit_stmt(s, restore_sp)
+			self.emit_scoped_body(stmt.stmts)
 			self.indent -= 1
 			self.emit("}")
 			self.pop_scope()
-		elif isinstance(stmt, ExprStmt):
-			if isinstance(stmt.expr, CallExpr) and stmt.expr.callee.endswith(".pop"):
-				arr_name = stmt.expr.callee.split(".", 1)[0]
-				_, st = self.lookup_var(arr_name)
-				if st == "stack":
-					self.check_link_borrow(arr_name, "pop")
-					self.emit(f"GLANG_SARRAY_POP_VOID({arr_name});")
-					return
-			self.emit(f"{self.emit_expr(stmt.expr)};")
 		elif isinstance(stmt, IfStmt):
 			cond = self.emit_expr(stmt.cond)
 			self.emit(f"if ({cond}) {{")
 			self.indent += 1
-			for s in stmt.then_body:
-				self.emit_stmt(s, restore_sp)
+			self.emit_scoped_body(stmt.then_body)
 			self.indent -= 1
 			if stmt.else_body:
 				self.emit("} else {")
 				self.indent += 1
-				for s in stmt.else_body:
-					self.emit_stmt(s, restore_sp)
+				self.emit_scoped_body(stmt.else_body)
 				self.indent -= 1
 			self.emit("}")
 		elif isinstance(stmt, WhileStmt):
 			cond = self.emit_expr(stmt.cond)
 			self.emit(f"while ({cond}) {{")
 			self.indent += 1
-			for s in stmt.body:
-				self.emit_stmt(s, restore_sp)
+			self.emit_scoped_body(stmt.body, is_loop=True)
 			self.indent -= 1
 			self.emit("}")
 		elif isinstance(stmt, ForStmt):
@@ -854,12 +869,10 @@ class C99CodeGen:
 			step_str = self.emit_expr(stmt.step)
 			self.emit(f"for ({init_str}; {cond_str}; {step_str}) {{")
 			self.indent += 1
-			for s in stmt.body:
-				self.emit_stmt(s, restore_sp)
+			self.emit_scoped_body(stmt.body, is_loop=True)
 			self.indent -= 1
 			self.emit("}")
 			self.pop_scope()
-
 
 	def emit_expr(self, expr: object) -> str:
 		if isinstance(expr, Literal):
