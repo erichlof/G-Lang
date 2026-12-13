@@ -130,6 +130,10 @@ class BreakStmt:
 	pass
 	
 @dataclass
+class ContinueStmt:
+	pass
+
+@dataclass
 class BlockStmt:
 	stmts: List[object]
 
@@ -388,6 +392,10 @@ class Parser:
 			self.eat()
 			self.eat("OP", ";")
 			return BreakStmt()
+		if t.val == "continue":
+			self.eat()
+			self.eat("OP", ";")
+			return ContinueStmt()
 		if t.val == "if":
 			self.eat()
 			self.eat("OP", "(")
@@ -829,6 +837,12 @@ class C99CodeGen:
 				if len(self.sp_stack) > target_depth:
 					self.emit(f"glang_stack_restore({self.sp_stack[target_depth]});")
 			self.emit("break;")
+		elif isinstance(stmt, ContinueStmt):
+			if self.loop_sp_depths:
+				target_depth = self.loop_sp_depths[-1]
+				if len(self.sp_stack) > target_depth:
+					self.emit(f"glang_stack_restore({self.sp_stack[target_depth]});")
+			self.emit("continue;")
 		elif isinstance(stmt, BlockStmt):
 			self.push_scope()
 			self.emit("{")
