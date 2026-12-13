@@ -646,6 +646,23 @@ class C99CodeGen:
 			for lk, target in scope_links.items():
 				if target == arr_name:
 					raise MemoryError(f"Cannot mutate '{arr_name}.{method}()' while link '{lk}' is active.")
+					
+	def resolve_borrow_root(self, expr: object) -> Optional[str]:
+		cur = expr
+		while isinstance(cur, (IndexExpr, SliceExpr, MemberExpr)):
+			cur = cur.obj
+		if isinstance(cur, Ident):
+			for scope_links in reversed(self.link_borrows):
+				if cur.name in scope_links:
+					return scope_links[cur.name]
+			return cur.name
+		return None
+
+	def get_var_scope_depth(self, name: str) -> int:
+		for idx in range(len(self.scopes) - 1, -1, -1):
+			if name in self.scopes[idx]:
+				return idx
+		return -1
 
 	def declare_var(self, name: str, vtype: str, storage: str):
 		self.scopes[-1][name] = (vtype, storage)
@@ -725,6 +742,11 @@ class C99CodeGen:
 		self.emit("typedef struct {")
 		self.indent += 1
 		for f in node.fields:
+			if f.ftype.storage == "link":
+				raise MemoryError(
+					f"G-Lang Safety Error in struct '{node.name}': "
+					f"Field '{f.name}' cannot use 'link' storage (links cannot escape into structs)."
+				)
 			self.emit(f"{self.c_type(f.ftype)} {f.name};")
 		self.indent -= 1
 		self.emit(f"}} {node.name};")
@@ -822,18 +844,35 @@ class C99CodeGen:
 				self.emit(f"GlangStackArray {stmt.name} = GLANG_SARRAY_NEW({ct}, {cap});")
 			elif stmt.vtype.storage == "link":
 				ct = self.c_type(stmt.vtype)
+				root_owner = self.resolve_borrow_root(stmt.init) if stmt.init is not None else None
+				if root_owner is not None:
+					self.link_borrows[-1][stmt.name] = root_owner
+
 				if stmt.vtype.is_array:
 					self.declare_var(stmt.name, f"{stmt.vtype.base}[]", "link")
-					if isinstance(stmt.init, SliceExpr) and isinstance(stmt.init.obj, Ident):
-						self.link_borrows[-1][stmt.name] = stmt.init.obj.name
-					self.emit(f"{ct} {stmt.name} = {self.emit_expr(stmt.init)};")
+					if isinstance(stmt.init, Ident):
+						_, init_storage = self.lookup_var(stmt.init.name)
+						if init_storage == "stack":
+							elem_ct = TYPE_MAP.get(stmt.vtype.base, stmt.vtype.base)
+							self.emit(
+								f"{ct} {stmt.name} = (gl_slice_{stmt.vtype.base})"
+								f"{{ ({elem_ct}*){stmt.init.name}.data, {stmt.init.name}.len }};"
+							)
+						else:
+							self.emit(f"{ct} {stmt.name} = {self.emit_expr(stmt.init)};")
+					else:
+						self.emit(f"{ct} {stmt.name} = {self.emit_expr(stmt.init)};")
 				else:
 					self.declare_var(stmt.name, stmt.vtype.base, "link")
-					if isinstance(stmt.init, IndexExpr) and isinstance(stmt.init.obj, Ident):
-						target = stmt.init.obj.name
-						self.link_borrows[-1][stmt.name] = target
+					if isinstance(stmt.init, IndexExpr):
 						idx_c = self.emit_expr(stmt.init.index)
-						self.emit(f"{ct}* {stmt.name} = GLANG_SARRAY_PTR({target}, {ct}, {idx_c});")
+						if isinstance(stmt.init.obj, Ident) and self.lookup_var(stmt.init.obj.name)[1] == "stack":
+							self.emit(f"{ct}* {stmt.name} = GLANG_SARRAY_PTR({stmt.init.obj.name}, {ct}, {idx_c});")
+						else:
+							obj_c = self.emit_expr(stmt.init.obj)
+							self.emit(f"{ct}* {stmt.name} = &({obj_c}.data[{idx_c}]);")
+					elif isinstance(stmt.init, Ident) and self.lookup_var(stmt.init.name)[1] == "link":
+						self.emit(f"{ct}* {stmt.name} = {stmt.init.name};")
 			else:
 				ct = self.c_type(stmt.vtype)
 				self.declare_var(stmt.name, stmt.vtype.base, "val")
@@ -1011,7 +1050,23 @@ class C99CodeGen:
 						f"glang_check_slice_bounds(_s, _e, {obj_code}.len); "
 						f"(gl_slice_{elem_t}){{ {obj_code}.data + _s, _e - _s }}; }})"
 					)
-			
+					
+		if isinstance(expr, BinaryOp):
+			if expr.op == "=" and isinstance(expr.left, Ident):
+				lhs_name = expr.left.name
+				lhs_type, lhs_storage = self.lookup_var(lhs_name)
+				if lhs_storage == "link":
+					lhs_depth = self.get_var_scope_depth(lhs_name)
+					rhs_root = self.resolve_borrow_root(expr.right)
+					if rhs_root is not None:
+						rhs_depth = self.get_var_scope_depth(rhs_root)
+						if rhs_depth > lhs_depth:
+							raise MemoryError(
+								f"G-Lang Escape Error: Cannot assign inner-scope target '{rhs_root}' "
+								f"to outer-scope link '{lhs_name}'."
+							)
+						self.link_borrows[lhs_depth][lhs_name] = rhs_root
+
 		if isinstance(expr, BinaryOp):
 			l_code = self.emit_expr(expr.left)
 			r_code = self.emit_expr(expr.right)
