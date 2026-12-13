@@ -112,6 +112,13 @@ GLANG_DEFINE_SLICE(vec3,        vec3);
 GLANG_DEFINE_SLICE(vec4,        vec4);
 GLANG_DEFINE_SLICE(mat4,        mat4);
 
+static inline void glang_check_slice_bounds(size_t start, size_t end, size_t len) {
+    if (start > end || end > len) {
+        fprintf(stderr, "[G-Lang Fatal] Invalid slice range [%zu..%zu] for length %zu.\n", start, end, len);
+        exit(EXIT_FAILURE);
+    }
+}
+
 
 /* ============================================================================
  * 3. VIRTUAL DATA STACK (GOOSE-INSPIRED LINEAR STACK MEMORY)
