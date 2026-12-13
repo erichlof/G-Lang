@@ -22,7 +22,7 @@ TOKEN_SPEC = [
 	("FLOAT",    r"\d+\.\d+([eE][+-]?\d+)?"),
 	("INT",      r"0x[0-9a-fA-F]+|\d+"),
 	("STRING",   r'"([^"\\]|\\.)*"'),
-	("OP",       r"<<=|>>=|==|!=|<=|>=|&&|\|\||\+\+|--|\+=|-=|\*=|/=|<<|>>|\.\.\.|[+\-*/%<>=!&|^~?:.,;()\[\]{}]"),
+	("OP",       r"<<=|>>=|==|!=|<=|>=|&&|\|\||\+\+|--|\+=|-=|\*=|/=|<<|>>|\.\.\.|\.\.|[+\-*/%<>=!&|^~?:.,;()\[\]{}]"),
 	("ID",       r"[A-Za-z_][A-Za-z0-9_]*"),
 ]
 
@@ -182,6 +182,13 @@ class MemberExpr:
 class IndexExpr:
 	obj: object
 	index: object
+	inferred_type: str = ""
+
+@dataclass
+class SliceExpr:
+	obj: object
+	start: Optional[object]
+	end: Optional[object]
 	inferred_type: str = ""
 
 # =========================================================================
@@ -539,9 +546,16 @@ class Parser:
 				member = self.eat("ID").val
 				expr = MemberExpr(expr, member)
 			elif self.match("OP", "["):
-				idx = self.parse_expr()
-				self.eat("OP", "]")
-				expr = IndexExpr(expr, idx)
+				start_expr = None
+				if not self.cur().val == "..":
+					start_expr = self.parse_expr()
+				if self.match("OP", ".."):
+					end_expr = None if self.cur().val == "]" else self.parse_expr()
+					self.eat("OP", "]")
+					expr = SliceExpr(expr, start_expr, end_expr)
+				else:
+					self.eat("OP", "]")
+					expr = IndexExpr(expr, start_expr)
 			elif self.cur().val in ("++", "--"):
 				op = self.eat().val
 				expr = UnaryOp(op, expr, postfix=True)
@@ -808,12 +822,18 @@ class C99CodeGen:
 				self.emit(f"GlangStackArray {stmt.name} = GLANG_SARRAY_NEW({ct}, {cap});")
 			elif stmt.vtype.storage == "link":
 				ct = self.c_type(stmt.vtype)
-				self.declare_var(stmt.name, stmt.vtype.base, "link")
-				if isinstance(stmt.init, IndexExpr) and isinstance(stmt.init.obj, Ident):
-					target = stmt.init.obj.name
-					self.link_borrows[-1][stmt.name] = target
-					idx_c = self.emit_expr(stmt.init.index)
-					self.emit(f"{ct}* {stmt.name} = GLANG_SARRAY_PTR({target}, {ct}, {idx_c});")
+				if stmt.vtype.is_array:
+					self.declare_var(stmt.name, f"{stmt.vtype.base}[]", "link")
+					if isinstance(stmt.init, SliceExpr) and isinstance(stmt.init.obj, Ident):
+						self.link_borrows[-1][stmt.name] = stmt.init.obj.name
+					self.emit(f"{ct} {stmt.name} = {self.emit_expr(stmt.init)};")
+				else:
+					self.declare_var(stmt.name, stmt.vtype.base, "link")
+					if isinstance(stmt.init, IndexExpr) and isinstance(stmt.init.obj, Ident):
+						target = stmt.init.obj.name
+						self.link_borrows[-1][stmt.name] = target
+						idx_c = self.emit_expr(stmt.init.index)
+						self.emit(f"{ct}* {stmt.name} = GLANG_SARRAY_PTR({target}, {ct}, {idx_c});")
 			else:
 				ct = self.c_type(stmt.vtype)
 				self.declare_var(stmt.name, stmt.vtype.base, "val")
@@ -966,6 +986,32 @@ class C99CodeGen:
 
 			return f"{obj_code}[{idx_code}]"
 			
+		if isinstance(expr, SliceExpr):
+			obj_code = self.emit_expr(expr.obj)
+			ot = expr.obj.inferred_type
+			if not ot.endswith("[]"):
+				raise TypeError(f"Cannot slice non-array type '{ot}'")
+			elem_t = ot[:-2]
+			ct = TYPE_MAP.get(elem_t, elem_t)
+			expr.inferred_type = ot
+			start_c = self.emit_expr(expr.start) if expr.start is not None else "0"
+			if isinstance(expr.obj, Ident):
+				_, obj_storage = self.lookup_var(expr.obj.name)
+				if obj_storage == "stack":
+					end_c = self.emit_expr(expr.end) if expr.end is not None else f"{obj_code}.len"
+					return (
+						f"({{ size_t _s = (size_t)({start_c}), _e = (size_t)({end_c}); "
+						f"glang_check_slice_bounds(_s, _e, {obj_code}.len); "
+						f"(gl_slice_{elem_t}){{ ({ct}*){obj_code}.data + _s, _e - _s }}; }})"
+					)
+				if obj_storage == "link":
+					end_c = self.emit_expr(expr.end) if expr.end is not None else f"{obj_code}.len"
+					return (
+						f"({{ size_t _s = (size_t)({start_c}), _e = (size_t)({end_c}); "
+						f"glang_check_slice_bounds(_s, _e, {obj_code}.len); "
+						f"(gl_slice_{elem_t}){{ {obj_code}.data + _s, _e - _s }}; }})"
+					)
+			
 		if isinstance(expr, BinaryOp):
 			l_code = self.emit_expr(expr.left)
 			r_code = self.emit_expr(expr.right)
@@ -1083,19 +1129,22 @@ class C99CodeGen:
 					if idx < len(params):
 						p = params[idx]
 						if p.ptype.storage == "link" and p.ptype.is_array:
-							raw_name = expr.args[idx].name
-							_, arg_storage = self.lookup_var(raw_name)
-							ct = TYPE_MAP.get(p.ptype.base, p.ptype.base)
-							if arg_storage == "stack":
-								lowered_args.append(
-									f"(gl_slice_{p.ptype.base}){{ ({ct}*){raw_name}.data, {raw_name}.len }}"
-								)
-							elif arg_storage == "link":
-								lowered_args.append(raw_name)
+							if isinstance(expr.args[idx], SliceExpr):
+								lowered_args.append(ac)
 							else:
-								lowered_args.append(
-									f"(gl_slice_{p.ptype.base}){{ {raw_name}, _{raw_name}_len }}"
-								)
+								raw_name = expr.args[idx].name
+								_, arg_storage = self.lookup_var(raw_name)
+								ct = TYPE_MAP.get(p.ptype.base, p.ptype.base)
+								if arg_storage == "stack":
+									lowered_args.append(
+										f"(gl_slice_{p.ptype.base}){{ ({ct}*){raw_name}.data, {raw_name}.len }}"
+									)
+								elif arg_storage == "link":
+									lowered_args.append(raw_name)
+								else:
+									lowered_args.append(
+										f"(gl_slice_{p.ptype.base}){{ {raw_name}, _{raw_name}_len }}"
+									)
 						elif p.qual in ("out", "inout") or p.ptype.base == "mat4":
 							lowered_args.append(f"&({ac})")
 						else:
