@@ -850,7 +850,9 @@ class C99CodeGen:
 
 				if stmt.vtype.is_array:
 					self.declare_var(stmt.name, f"{stmt.vtype.base}[]", "link")
-					if isinstance(stmt.init, Ident):
+					if stmt.init is None:
+						self.emit(f"{ct} {stmt.name} = {{ NULL, 0 }};")
+					elif isinstance(stmt.init, Ident):
 						_, init_storage = self.lookup_var(stmt.init.name)
 						if init_storage == "stack":
 							elem_ct = TYPE_MAP.get(stmt.vtype.base, stmt.vtype.base)
@@ -873,6 +875,8 @@ class C99CodeGen:
 							self.emit(f"{ct}* {stmt.name} = &({obj_c}.data[{idx_c}]);")
 					elif isinstance(stmt.init, Ident) and self.lookup_var(stmt.init.name)[1] == "link":
 						self.emit(f"{ct}* {stmt.name} = {stmt.init.name};")
+					else:
+						self.emit(f"{ct}* {stmt.name} = NULL;")
 			else:
 				ct = self.c_type(stmt.vtype)
 				self.declare_var(stmt.name, stmt.vtype.base, "val")
