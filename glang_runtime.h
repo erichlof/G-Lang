@@ -27,19 +27,52 @@
 typedef struct { float x, y; } vec2;
 typedef struct { float x, y, z; } vec3;
 typedef struct { float x, y, z, w; } vec4;
+
 typedef struct { int32_t x, y; } ivec2;
 typedef struct { int32_t x, y, z; } ivec3;
 typedef struct { int32_t x, y, z, w; } ivec4;
 
-/* Column-major 4x4 matrix matching OpenGL / GLSL layout */
-typedef struct {
-	float m[16];
-} mat4;
+typedef struct { uint32_t x, y; } uvec2;
+typedef struct { uint32_t x, y, z; } uvec3;
+typedef struct { uint32_t x, y, z, w; } uvec4;
 
-/* Constructors */
+typedef struct { bool x, y; } bvec2;
+typedef struct { bool x, y, z; } bvec3;
+typedef struct { bool x, y, z, w; } bvec4;
+
+/* Column-major matrices matching OpenGL / GLSL memory layout */
+typedef struct { float m[4]; } mat2;
+typedef struct { float m[9]; } mat3;
+typedef struct { float m[16]; } mat4;
+
+/* Float Vector Constructors */
 static inline vec2 vec2_new(float x, float y) { vec2 v = {x, y}; return v; }
 static inline vec3 vec3_new(float x, float y, float z) { vec3 v = {x, y, z}; return v; }
 static inline vec4 vec4_new(float x, float y, float z, float w) { vec4 v = {x, y, z, w}; return v; }
+
+/* Signed Int Vector Constructors */
+static inline ivec2 ivec2_new(int32_t x, int32_t y) { ivec2 v = {x, y}; return v; }
+static inline ivec3 ivec3_new(int32_t x, int32_t y, int32_t z) { ivec3 v = {x, y, z}; return v; }
+static inline ivec4 ivec4_new(int32_t x, int32_t y, int32_t z, int32_t w) { ivec4 v = {x, y, z, w}; return v; }
+static inline ivec2 ivec2_splat(int32_t s) { return ivec2_new(s, s); }
+static inline ivec3 ivec3_splat(int32_t s) { return ivec3_new(s, s, s); }
+static inline ivec4 ivec4_splat(int32_t s) { return ivec4_new(s, s, s, s); }
+
+/* Unsigned Int Vector Constructors */
+static inline uvec2 uvec2_new(uint32_t x, uint32_t y) { uvec2 v = {x, y}; return v; }
+static inline uvec3 uvec3_new(uint32_t x, uint32_t y, uint32_t z) { uvec3 v = {x, y, z}; return v; }
+static inline uvec4 uvec4_new(uint32_t x, uint32_t y, uint32_t z, uint32_t w) { uvec4 v = {x, y, z, w}; return v; }
+static inline uvec2 uvec2_splat(uint32_t s) { return uvec2_new(s, s); }
+static inline uvec3 uvec3_splat(uint32_t s) { return uvec3_new(s, s, s); }
+static inline uvec4 uvec4_splat(uint32_t s) { return uvec4_new(s, s, s, s); }
+
+/* Boolean Vector Constructors */
+static inline bvec2 bvec2_new(bool x, bool y) { bvec2 v = {x, y}; return v; }
+static inline bvec3 bvec3_new(bool x, bool y, bool z) { bvec3 v = {x, y, z}; return v; }
+static inline bvec4 bvec4_new(bool x, bool y, bool z, bool w) { bvec4 v = {x, y, z, w}; return v; }
+static inline bvec2 bvec2_splat(bool s) { return bvec2_new(s, s); }
+static inline bvec3 bvec3_splat(bool s) { return bvec3_new(s, s, s); }
+static inline bvec4 bvec4_splat(bool s) { return bvec4_new(s, s, s, s); }
 
 /* Vector Math Helpers */
 static inline vec2 vec2_add(vec2 a, vec2 b) { return vec2_new(a.x + b.x, a.y + b.y); }
@@ -69,12 +102,101 @@ static inline vec3 vec3_normalize(vec3 v) {
 	return len > 1e-6f ? vec3_mul(v, 1.0f / len) : vec3_new(0.0f, 0.0f, 0.0f);
 }
 
-/* Matrix Helpers */
+/* Matrix Constructors & Column Helpers */
+static inline mat2 mat2_identity(void) {
+	mat2 res;
+	memset(res.m, 0, sizeof(res.m));
+	res.m[0] = 1.0f; res.m[3] = 1.0f;
+	return res;
+}
+
+static inline mat2 mat2_diag(float d) {
+	mat2 res;
+	memset(res.m, 0, sizeof(res.m));
+	res.m[0] = d; res.m[3] = d;
+	return res;
+}
+
+static inline mat2 mat2_cols(vec2 c0, vec2 c1) {
+	mat2 res;
+	res.m[0] = c0.x; res.m[1] = c0.y;
+	res.m[2] = c1.x; res.m[3] = c1.y;
+	return res;
+}
+
+static inline vec2 mat2_get_col(mat2 m, int32_t col) {
+	return vec2_new(m.m[col * 2 + 0], m.m[col * 2 + 1]);
+}
+
+static inline void mat2_set_col(mat2* m, int32_t col, vec2 v) {
+	m->m[col * 2 + 0] = v.x;
+	m->m[col * 2 + 1] = v.y;
+}
+
+static inline mat3 mat3_identity(void) {
+	mat3 res;
+	memset(res.m, 0, sizeof(res.m));
+	res.m[0] = 1.0f; res.m[4] = 1.0f; res.m[8] = 1.0f;
+	return res;
+}
+
+static inline mat3 mat3_diag(float d) {
+	mat3 res;
+	memset(res.m, 0, sizeof(res.m));
+	res.m[0] = d; res.m[4] = d; res.m[8] = d;
+	return res;
+}
+
+static inline mat3 mat3_cols(vec3 c0, vec3 c1, vec3 c2) {
+	mat3 res;
+	res.m[0] = c0.x; res.m[1] = c0.y; res.m[2] = c0.z;
+	res.m[3] = c1.x; res.m[4] = c1.y; res.m[5] = c1.z;
+	res.m[6] = c2.x; res.m[7] = c2.y; res.m[8] = c2.z;
+	return res;
+}
+
+static inline vec3 mat3_get_col(mat3 m, int32_t col) {
+	return vec3_new(m.m[col * 3 + 0], m.m[col * 3 + 1], m.m[col * 3 + 2]);
+}
+
+static inline void mat3_set_col(mat3* m, int32_t col, vec3 v) {
+	m->m[col * 3 + 0] = v.x;
+	m->m[col * 3 + 1] = v.y;
+	m->m[col * 3 + 2] = v.z;
+}
+
 static inline mat4 mat4_identity(void) {
 	mat4 res;
 	memset(res.m, 0, sizeof(res.m));
 	res.m[0] = 1.0f; res.m[5] = 1.0f; res.m[10] = 1.0f; res.m[15] = 1.0f;
 	return res;
+}
+
+static inline mat4 mat4_diag(float d) {
+	mat4 res;
+	memset(res.m, 0, sizeof(res.m));
+	res.m[0] = d; res.m[5] = d; res.m[10] = d; res.m[15] = d;
+	return res;
+}
+
+static inline mat4 mat4_cols(vec4 c0, vec4 c1, vec4 c2, vec4 c3) {
+	mat4 res;
+	res.m[0]  = c0.x; res.m[1]  = c0.y; res.m[2]  = c0.z; res.m[3]  = c0.w;
+	res.m[4]  = c1.x; res.m[5]  = c1.y; res.m[6]  = c1.z; res.m[7]  = c1.w;
+	res.m[8]  = c2.x; res.m[9]  = c2.y; res.m[10] = c2.z; res.m[11] = c2.w;
+	res.m[12] = c3.x; res.m[13] = c3.y; res.m[14] = c3.z; res.m[15] = c3.w;
+	return res;
+}
+
+static inline vec4 mat4_get_col(mat4 m, int32_t col) {
+	return vec4_new(m.m[col * 4 + 0], m.m[col * 4 + 1], m.m[col * 4 + 2], m.m[col * 4 + 3]);
+}
+
+static inline void mat4_set_col(mat4* m, int32_t col, vec4 v) {
+	m->m[col * 4 + 0] = v.x;
+	m->m[col * 4 + 1] = v.y;
+	m->m[col * 4 + 2] = v.z;
+	m->m[col * 4 + 3] = v.w;
 }
 
 static inline mat4 mat4_mul(mat4 a, mat4 b) {
@@ -110,6 +232,17 @@ GLANG_DEFINE_SLICE(const char*, string);
 GLANG_DEFINE_SLICE(vec2,        vec2);
 GLANG_DEFINE_SLICE(vec3,        vec3);
 GLANG_DEFINE_SLICE(vec4,        vec4);
+GLANG_DEFINE_SLICE(ivec2,       ivec2);
+GLANG_DEFINE_SLICE(ivec3,       ivec3);
+GLANG_DEFINE_SLICE(ivec4,       ivec4);
+GLANG_DEFINE_SLICE(uvec2,       uvec2);
+GLANG_DEFINE_SLICE(uvec3,       uvec3);
+GLANG_DEFINE_SLICE(uvec4,       uvec4);
+GLANG_DEFINE_SLICE(bvec2,       bvec2);
+GLANG_DEFINE_SLICE(bvec3,       bvec3);
+GLANG_DEFINE_SLICE(bvec4,       bvec4);
+GLANG_DEFINE_SLICE(mat2,        mat2);
+GLANG_DEFINE_SLICE(mat3,        mat3);
 GLANG_DEFINE_SLICE(mat4,        mat4);
 
 static inline void glang_check_slice_bounds(size_t start, size_t end, size_t len) {
