@@ -37,24 +37,40 @@ G-Lang/
 ## Language Overview
 
 ### 1. Memory Model (`stack` & `link`)
-G-Lang divides memory into two zones—the standard CPU call stack for small value types (`float`, `vec3`, `struct`) and a compiler-managed **Virtual Data Stack** (`VirtualAlloc` / `mmap`) for large or dynamic buffers:
 
-* **`stack` (Scoped Arena Allocations):** Declares a contiguous, zero-initialized buffer on the active Data Stack. When the enclosing lexical scope exits, the stack pointer resets in a single CPU instruction—no destructors or `free()` calls needed.
-* **`link` (Safe References & Slices):** Acts as a non-null, bounds-aware reference into a `stack` buffer. Compile-time scope checks guarantee a `link` can never outlive the `stack` allocation it points to.
-* **`in` / `out` / `inout` Qualifiers:** Function parameters use GLSL intent qualifiers. The compiler automatically lowers small `in` types to CPU registers by value and large structs or `out`/`inout` parameters to `restrict` C pointers.
+G-Lang splits memory into two zones—the CPU call stack for scalar values (`int`, `float`, `vec3`) and a linear **Virtual Data Stack** (`16 MB` default) for dynamic buffers—eliminating `malloc`, `free`, and garbage collection:
+
+- **`stack` (Dynamic Stack Arrays & Scoped Frames):** Declares a contiguous, bounds-checked buffer on the Data Stack (`stack T arr[cap];`). Arrays grow in place at the top of the stack via `.push()`, shrink via `.pop()`, and track element count with `.len`. When any function, `{ ... }` block, `if`/`else` branch, or `while`/`for` loop exits (including early `return`, `break`, or `continue`), its stack frame resets in $O(1)$ time.
+- **`link` (Borrowed References & Sub-Slices):** Creates a non-owning reference (`link T`) or slice view (`link T[]`) into a `stack` array. You can pass whole `stack` arrays into `link T[]` parameters or slice sub-ranges (`arr[start..end]`, `arr[..end]`, `arr[start..]`) with zero copying.
+- **Compile-Time Safety Rules:** Before generating C99 code, `glangc.py` raises a `MemoryError` if you mutate (`.push()` / `.pop()`) a `stack` array while any `link` borrows from it, assign an inner-scope target to an outer-scope `link`, return a local stack `link`, or store a `link` field inside a `struct`.
 
 ```glsl
-void renderFrame(uint64 win, link uint[] pixels) {
-    // Pass safe slice to external C/SDL APIs without raw pointer arithmetic
+int sum_range(link int[] view) {
+    int total = 0;
+    for (uint64 i = 0; i < view.len; i++) {
+        total += view[i];
+    }
+    return total;
 }
 
 int main(string[] args) {
-    // Allocates a zero-initialized framebuffer on the Data Stack
-    // Automatically freed when main() returns
-    stack uint[800 * 600] framebuffer;
+    stack int scores[4];
+    scores.push(10);
+    scores.push(20);
+    scores.push(30);
+
+    {
+        link int[] mid = scores[1..3]; // Zero-copy sub-slice [20, 30]
+        int s = sum_range(mid);        // 50
+        // scores.push(40);            // Compile-time MemoryError while 'mid' is active!
+    } // 'mid' goes out of scope here, unlocking 'scores'
+
+    scores.push(40);
+    int last = scores.pop();           // 40
     return 0;
 }
 ```
+
 
 ### 2. C Interop (`extern`)
 Bind directly to C libraries without header boilerplate using `extern`:
@@ -133,10 +149,10 @@ python glangc.py examples\sphere_tracer.gl
 
 ## Roadmap
 
-* [ ] Dynamic `stack` array resizing (`.push()` and `.pop()`) with compile-time link invalidation
-* [ ] Full GLSL standard math header (`glang_math.h`) covering all vector/matrix overloads
-* [ ] SDL3 keyboard, mouse, and touch input bindings
-* [ ] Cross-platform build scripts for macOS, Linux, Web (Emscripten), and iOS (Metal)
+- [x] Dynamic stack array resizing (`.push()`, `.pop()`, `.len`), range sub-slicing (`arr[start..end]`), per-scope/loop stack frame reclaiming, and compile-time `link` alias/escape checks
+- [ ] Full GLSL standard math header (`glang_math.h`) covering all vector/matrix overloads
+- [ ] SDL3 keyboard, mouse, and touch input bindings
+- [ ] Cross-platform build scripts for macOS, Linux, Web (Emscripten), and iOS (Metal)
 
 ---
 
