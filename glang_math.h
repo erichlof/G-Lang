@@ -807,7 +807,75 @@ static inline mat4 mat4_from_mat3(mat3 m) {
 
 static inline mat4 mat4_matrixCompMult(mat4 a, mat4 b) {
 	mat4 r;
-	for (int i = 0; i m[row * 4 + c];
+	for (int i = 0; i < 16; ++i) r.m[i] = a.m[i] * b.m[i];
+	return r;
+}
+
+static inline mat4 mat4_outerProduct(vec4 c, vec4 r) {
+	return mat4_cols(vec4_mul_f(c, r.x), vec4_mul_f(c, r.y), vec4_mul_f(c, r.z), vec4_mul_f(c, r.w));
+}
+
+static inline mat4 mat4_translate(vec3 t) {
+	mat4 r = mat4_identity();
+	r.m[12] = t.x; r.m[13] = t.y; r.m[14] = t.z;
+	return r;
+}
+
+static inline mat4 mat4_scale(vec3 s) {
+	mat4 r = mat4_identity();
+	r.m[0] = s.x; r.m[5] = s.y; r.m[10] = s.z;
+	return r;
+}
+
+static inline mat4 mat4_rotate(float angle_rad, vec3 axis) {
+	vec3 a = vec3_normalize(axis);
+	float c = cosf(angle_rad), s = sinf(angle_rad), omc = 1.0f - c;
+	mat4 r = mat4_identity();
+	r.m[0] = a.x*a.x*omc + c;     r.m[4] = a.x*a.y*omc - a.z*s; r.m[8]  = a.x*a.z*omc + a.y*s;
+	r.m[1] = a.y*a.x*omc + a.z*s; r.m[5] = a.y*a.y*omc + c;     r.m[9]  = a.y*a.z*omc - a.x*s;
+	r.m[2] = a.z*a.x*omc - a.y*s; r.m[6] = a.z*a.y*omc + a.x*s; r.m[10] = a.z*a.z*omc + c;
+	return r;
+}
+
+static inline mat4 mat4_perspective(float fov_rad, float aspect, float znear, float zfar) {
+	mat4 r;
+	memset(r.m, 0, sizeof(r.m));
+	float f = 1.0f / tanf(fov_rad * 0.5f);
+	r.m[0]  = f / aspect;
+	r.m[5]  = f;
+	r.m[10] = (zfar + znear) / (znear - zfar);
+	r.m[11] = -1.0f;
+	r.m[14] = (2.0f * zfar * znear) / (znear - zfar);
+	return r;
+}
+
+static inline mat4 mat4_ortho(float left, float right, float bottom, float top, float znear, float zfar) {
+	mat4 r = mat4_identity();
+	r.m[0]  = 2.0f / (right - left);
+	r.m[5]  = 2.0f / (top - bottom);
+	r.m[10] = -2.0f / (zfar - znear);
+	r.m[12] = -(right + left) / (right - left);
+	r.m[13] = -(top + bottom) / (top - bottom);
+	r.m[14] = -(zfar + znear) / (zfar - znear);
+	return r;
+}
+
+static inline mat4 mat4_lookAt(vec3 eye, vec3 center, vec3 up) {
+	vec3 f = vec3_normalize(vec3_sub(center, eye));
+	vec3 s = vec3_normalize(vec3_cross(f, up));
+	vec3 u = vec3_cross(s, f);
+	mat4 r = mat4_identity();
+	r.m[0] = s.x; r.m[4] = s.y; r.m[8]  = s.z;  r.m[12] = -vec3_dot(s, eye);
+	r.m[1] = u.x; r.m[5] = u.y; r.m[9]  = u.z;  r.m[13] = -vec3_dot(u, eye);
+	r.m[2] = -f.x; r.m[6] = -f.y; r.m[10] = -f.z; r.m[14] = vec3_dot(f, eye);
+	return r;
+}
+
+static inline mat4 mat4_transpose(const mat4* m) {
+	mat4 r;
+	for (int c = 0; c < 4; ++c)
+		for (int row = 0; row < 4; ++row)
+			r.m[c * 4 + row] = (*m).m[row * 4 + c];
 	return r;
 }
 
