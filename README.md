@@ -21,6 +21,7 @@ G-Lang combines the clean, math-friendly syntax of **GLSL** with a zero-heap, co
 G-Lang/
 ├── glangc.py           # G-Lang lexer, parser, safety checker, and C99 transpiler
 ├── glang_runtime.h     # Virtual Data Stack arena allocator & GLSL vector/matrix math
+├── glang_math.h        # GLSL-style scalar, vector, and mat4 math library
 ├── glang_sdl.h         # Cross-platform SDL3 windowing, events, and OpenGL 3.3 loader
 ├── glang_opengl.h      # Standalone Win32 OpenGL 3.3 backend
 ├── glang_win32.h       # Standalone Win32 GDI software framebuffer backend
@@ -149,8 +150,8 @@ python glangc.py examples\sphere_tracer.gl
 
 ## Roadmap
 
-- [x] Dynamic stack array resizing (`.push()`, `.pop()`, `.len`), range sub-slicing (`arr[start..end]`), per-scope/loop stack frame reclaiming, and compile-time `link` alias/escape checks
-- [ ] Full GLSL standard math header (`glang_math.h`) covering all vector/matrix overloads
+- [x] Dynamic stack arrays, range sub-slicing, scoped frame reclaiming, and compile-time `link` safety checks
+- [x] Standard GLSL math header (`glang_math.h`) with scalar, vector, and `mat4` functions
 - [ ] SDL3 keyboard, mouse, and touch input bindings
 - [ ] Cross-platform build scripts for macOS, Linux, Web (Emscripten), and iOS (Metal)
 
