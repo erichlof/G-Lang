@@ -134,7 +134,7 @@ static inline vec2 gl_smoothstep_f_v2(float e0, float e1, vec2 x) {
 	return vec2_new(gl_smoothstep_f(e0, e1, x.x), gl_smoothstep_f(e0, e1, x.y));
 }
 
-#define GL_DEFINE_VEC2_UNARY(NAME, FN)
+#define GL_DEFINE_VEC2_UNARY(NAME, FN) \
 	static inline vec2 gl_##NAME##_v2(vec2 v) { return vec2_new(FN(v.x), FN(v.y)); }
 
 GL_DEFINE_VEC2_UNARY(radians, gl_radians)
@@ -184,11 +184,13 @@ static inline vec3 f_mul_vec3(float s, vec3 b) { return vec3_new(s * b.x, s * b.
 static inline vec3 vec3_div_v(vec3 a, vec3 b) { return vec3_new(a.x / b.x, a.y / b.y, a.z / b.z); }
 static inline vec3 vec3_div_f(vec3 a, float s) { return vec3_new(a.x / s, a.y / s, a.z / s); }
 static inline vec3 f_div_vec3(float s, vec3 b) { return vec3_new(s / b.x, s / b.y, s / b.z); }
+
 static inline float gl_dot_v3(vec3 a, vec3 b) { return vec3_dot(a, b); }
 static inline vec3 gl_cross_v3(vec3 a, vec3 b) { return vec3_cross(a, b); }
 static inline float gl_length_v3(vec3 v) { return vec3_length(v); }
 static inline float gl_distance_v3(vec3 a, vec3 b) { return vec3_length(vec3_sub(a, b)); }
 static inline vec3 gl_normalize_v3(vec3 v) { return vec3_normalize(v); }
+
 static inline vec3 gl_faceforward_v3(vec3 N, vec3 I, vec3 Nref) {
 	return vec3_dot(Nref, I) < 0.0f ? N : vec3_neg(N);
 }
@@ -201,6 +203,7 @@ static inline vec3 gl_refract_v3(vec3 I, vec3 N, float eta) {
 	if (k < 0.0f) return vec3_new(0.0f, 0.0f, 0.0f);
 	return vec3_sub(vec3_mul(I, eta), vec3_mul(N, eta * ndoti + sqrtf(k)));
 }
+
 static inline vec3 gl_min_v3(vec3 a, vec3 b) {
 	return vec3_new(gl_min_f(a.x, b.x), gl_min_f(a.y, b.y), gl_min_f(a.z, b.z));
 }
@@ -238,7 +241,7 @@ static inline vec3 gl_smoothstep_f_v3(float e0, float e1, vec3 x) {
 	return vec3_new(gl_smoothstep_f(e0, e1, x.x), gl_smoothstep_f(e0, e1, x.y), gl_smoothstep_f(e0, e1, x.z));
 }
 
-#define GL_DEFINE_VEC3_UNARY(NAME, FN) 
+#define GL_DEFINE_VEC3_UNARY(NAME, FN) \
 	static inline vec3 gl_##NAME##_v3(vec3 v) { return vec3_new(FN(v.x), FN(v.y), FN(v.z)); }
 
 GL_DEFINE_VEC3_UNARY(radians, gl_radians)
@@ -268,11 +271,9 @@ static inline vec3 gl_pow_v3(vec3 x, vec3 y) { return vec3_new(powf(x.x, y.x), p
 static inline vec3 gl_mod_v3(vec3 x, vec3 y) { return vec3_new(gl_mod_f(x.x, y.x), gl_mod_f(x.y, y.y), gl_mod_f(x.z, y.z)); }
 static inline vec3 gl_mod_v3_f(vec3 x, float y) { return vec3_new(gl_mod_f(x.x, y), gl_mod_f(x.y, y), gl_mod_f(x.z, y)); }
 
-
 /* ============================================================================
-• 
-	4. VEC4 OVERLOADS & ARITHMETIC
-• ============================================================================ */
+ * 4. VEC4 OVERLOADS & ARITHMETIC
+ * ============================================================================ */
 
 static inline vec4 vec4_splat(float s) { return vec4_new(s, s, s, s); }
 static inline vec4 vec4_make(float x, float y, float z, float w) { return vec4_new(x, y, z, w); }
@@ -281,6 +282,7 @@ static inline vec4 vec4_from_f_v3(float x, vec3 yzw) { return vec4_new(x, yzw.x,
 static inline vec4 vec4_from_v2_v2(vec2 xy, vec2 zw) { return vec4_new(xy.x, xy.y, zw.x, zw.y); }
 static inline vec4 vec4_from_v2_f_f(vec2 xy, float z, float w) { return vec4_new(xy.x, xy.y, z, w); }
 static inline vec4 vec4_neg(vec4 v) { return vec4_new(-v.x, -v.y, -v.z, -v.w); }
+
 static inline vec4 vec4_add(vec4 a, vec4 b) { return vec4_new(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w); }
 static inline vec4 vec4_add_f(vec4 a, float s) { return vec4_new(a.x + s, a.y + s, a.z + s, a.w + s); }
 static inline vec4 f_add_vec4(float s, vec4 b) { return vec4_new(s + b.x, s + b.y, s + b.z, s + b.w); }
@@ -293,6 +295,7 @@ static inline vec4 f_mul_vec4(float s, vec4 b) { return vec4_new(s * b.x, s * b.
 static inline vec4 vec4_div_v(vec4 a, vec4 b) { return vec4_new(a.x / b.x, a.y / b.y, a.z / b.z, a.w / b.w); }
 static inline vec4 vec4_div_f(vec4 a, float s) { return vec4_new(a.x / s, a.y / s, a.z / s, a.w / s); }
 static inline vec4 f_div_vec4(float s, vec4 b) { return vec4_new(s / b.x, s / b.y, s / b.z, s / b.w); }
+
 static inline float gl_dot_v4(vec4 a, vec4 b) { return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w; }
 static inline float gl_length_v4(vec4 v) { return sqrtf(gl_dot_v4(v, v)); }
 static inline float gl_distance_v4(vec4 a, vec4 b) { return gl_length_v4(vec4_sub(a, b)); }
@@ -312,6 +315,7 @@ static inline vec4 gl_refract_v4(vec4 I, vec4 N, float eta) {
 	if (k < 0.0f) return vec4_new(0.0f, 0.0f, 0.0f, 0.0f);
 	return vec4_sub(vec4_mul_f(I, eta), vec4_mul_f(N, eta * ndoti + sqrtf(k)));
 }
+
 static inline vec4 gl_min_v4(vec4 a, vec4 b) {
 	return vec4_new(gl_min_f(a.x, b.x), gl_min_f(a.y, b.y), gl_min_f(a.z, b.z), gl_min_f(a.w, b.w));
 }
@@ -349,7 +353,7 @@ static inline vec4 gl_smoothstep_f_v4(float e0, float e1, vec4 x) {
 	return vec4_new(gl_smoothstep_f(e0, e1, x.x), gl_smoothstep_f(e0, e1, x.y), gl_smoothstep_f(e0, e1, x.z), gl_smoothstep_f(e0, e1, x.w));
 }
 
-#define GL_DEFINE_VEC4_UNARY(NAME, FN) 
+#define GL_DEFINE_VEC4_UNARY(NAME, FN) \
 	static inline vec4 gl_##NAME##_v4(vec4 v) { return vec4_new(FN(v.x), FN(v.y), FN(v.z), FN(v.w)); }
 
 GL_DEFINE_VEC4_UNARY(radians, gl_radians)
@@ -380,9 +384,9 @@ static inline vec4 gl_mod_v4(vec4 x, vec4 y) { return vec4_new(gl_mod_f(x.x, y.x
 static inline vec4 gl_mod_v4_f(vec4 x, float y) { return vec4_new(gl_mod_f(x.x, y), gl_mod_f(x.y, y), gl_mod_f(x.z, y), gl_mod_f(x.w, y)); }
 
 /* ============================================================================
-• 
-	5. INTEGER & UNSIGNED INTEGER VECTOR OPS (IVEC2..4, UVEC2..4)
-• ============================================================================ */
+ * 5. INTEGER & UNSIGNED INTEGER VECTOR OPS (IVEC2..4, UVEC2..4)
+ * ============================================================================ */
+
 /* ivec2 */
 static inline ivec2 ivec2_neg(ivec2 v) { return ivec2_new(-v.x, -v.y); }
 static inline ivec2 ivec2_add(ivec2 a, ivec2 b) { return ivec2_new(a.x + b.x, a.y + b.y); }
@@ -401,6 +405,7 @@ static inline ivec2 gl_abs_iv2(ivec2 v) { return ivec2_new(gl_abs_i(v.x), gl_abs
 static inline ivec2 gl_min_iv2(ivec2 a, ivec2 b) { return ivec2_new(gl_min_i(a.x, b.x), gl_min_i(a.y, b.y)); }
 static inline ivec2 gl_max_iv2(ivec2 a, ivec2 b) { return ivec2_new(gl_max_i(a.x, b.x), gl_max_i(a.y, b.y)); }
 static inline ivec2 gl_clamp_iv2(ivec2 v, int32_t lo, int32_t hi) { return ivec2_new(gl_clamp_i(v.x, lo, hi), gl_clamp_i(v.y, lo, hi)); }
+
 /* ivec3 */
 static inline ivec3 ivec3_from_iv2(ivec2 xy, int32_t z) { return ivec3_new(xy.x, xy.y, z); }
 static inline ivec3 ivec3_neg(ivec3 v) { return ivec3_new(-v.x, -v.y, -v.z); }
@@ -420,6 +425,7 @@ static inline ivec3 gl_abs_iv3(ivec3 v) { return ivec3_new(gl_abs_i(v.x), gl_abs
 static inline ivec3 gl_min_iv3(ivec3 a, ivec3 b) { return ivec3_new(gl_min_i(a.x, b.x), gl_min_i(a.y, b.y), gl_min_i(a.z, b.z)); }
 static inline ivec3 gl_max_iv3(ivec3 a, ivec3 b) { return ivec3_new(gl_max_i(a.x, b.x), gl_max_i(a.y, b.y), gl_max_i(a.z, b.z)); }
 static inline ivec3 gl_clamp_iv3(ivec3 v, int32_t lo, int32_t hi) { return ivec3_new(gl_clamp_i(v.x, lo, hi), gl_clamp_i(v.y, lo, hi), gl_clamp_i(v.z, lo, hi)); }
+
 /* ivec4 */
 static inline ivec4 ivec4_from_iv3(ivec3 xyz, int32_t w) { return ivec4_new(xyz.x, xyz.y, xyz.z, w); }
 static inline ivec4 ivec4_neg(ivec4 v) { return ivec4_new(-v.x, -v.y, -v.z, -v.w); }
@@ -439,6 +445,7 @@ static inline ivec4 gl_abs_iv4(ivec4 v) { return ivec4_new(gl_abs_i(v.x), gl_abs
 static inline ivec4 gl_min_iv4(ivec4 a, ivec4 b) { return ivec4_new(gl_min_i(a.x, b.x), gl_min_i(a.y, b.y), gl_min_i(a.z, b.z), gl_min_i(a.w, b.w)); }
 static inline ivec4 gl_max_iv4(ivec4 a, ivec4 b) { return ivec4_new(gl_max_i(a.x, b.x), gl_max_i(a.y, b.y), gl_max_i(a.z, b.z), gl_max_i(a.w, b.w)); }
 static inline ivec4 gl_clamp_iv4(ivec4 v, int32_t lo, int32_t hi) { return ivec4_new(gl_clamp_i(v.x, lo, hi), gl_clamp_i(v.y, lo, hi), gl_clamp_i(v.z, lo, hi), gl_clamp_i(v.w, lo, hi)); }
+
 /* uvec2 */
 static inline uvec2 uvec2_add(uvec2 a, uvec2 b) { return uvec2_new(a.x + b.x, a.y + b.y); }
 static inline uvec2 uvec2_add_u(uvec2 a, uint32_t s) { return uvec2_new(a.x + s, a.y + s); }
@@ -455,6 +462,7 @@ static inline uvec2 u_div_uvec2(uint32_t s, uvec2 b) { return uvec2_new(s / b.x,
 static inline uvec2 gl_min_uv2(uvec2 a, uvec2 b) { return uvec2_new(gl_min_u(a.x, b.x), gl_min_u(a.y, b.y)); }
 static inline uvec2 gl_max_uv2(uvec2 a, uvec2 b) { return uvec2_new(gl_max_u(a.x, b.x), gl_max_u(a.y, b.y)); }
 static inline uvec2 gl_clamp_uv2(uvec2 v, uint32_t lo, uint32_t hi) { return uvec2_new(gl_clamp_u(v.x, lo, hi), gl_clamp_u(v.y, lo, hi)); }
+
 /* uvec3 */
 static inline uvec3 uvec3_from_v3(vec3 v) { return uvec3_new((uint32_t)v.x, (uint32_t)v.y, (uint32_t)v.z); }
 static inline uvec3 uvec3_from_uv2(uvec2 xy, uint32_t z) { return uvec3_new(xy.x, xy.y, z); }
@@ -473,6 +481,7 @@ static inline uvec3 u_div_uvec3(uint32_t s, uvec3 b) { return uvec3_new(s / b.x,
 static inline uvec3 gl_min_uv3(uvec3 a, uvec3 b) { return uvec3_new(gl_min_u(a.x, b.x), gl_min_u(a.y, b.y), gl_min_u(a.z, b.z)); }
 static inline uvec3 gl_max_uv3(uvec3 a, uvec3 b) { return uvec3_new(gl_max_u(a.x, b.x), gl_max_u(a.y, b.y), gl_max_u(a.z, b.z)); }
 static inline uvec3 gl_clamp_uv3(uvec3 v, uint32_t lo, uint32_t hi) { return uvec3_new(gl_clamp_u(v.x, lo, hi), gl_clamp_u(v.y, lo, hi), gl_clamp_u(v.z, lo, hi)); }
+
 /* uvec4 */
 static inline uvec4 uvec4_from_uv3(uvec3 xyz, uint32_t w) { return uvec4_new(xyz.x, xyz.y, xyz.z, w); }
 static inline uvec4 uvec4_add(uvec4 a, uvec4 b) { return uvec4_new(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w); }
@@ -492,43 +501,93 @@ static inline uvec4 gl_max_uv4(uvec4 a, uvec4 b) { return uvec4_new(gl_max_u(a.x
 static inline uvec4 gl_clamp_uv4(uvec4 v, uint32_t lo, uint32_t hi) { return uvec4_new(gl_clamp_u(v.x, lo, hi), gl_clamp_u(v.y, lo, hi), gl_clamp_u(v.z, lo, hi), gl_clamp_u(v.w, lo, hi)); }
 
 /* ============================================================================
-• 
-	6. BOOLEAN VECTORS & RELATIONAL FUNCTIONS (BVEC2..4)
-• ============================================================================ */
+ * 6. BOOLEAN VECTORS & RELATIONAL FUNCTIONS (BVEC2..4)
+ * ============================================================================ */
 
 static inline bool gl_all_bv2(bvec2 v) { return v.x && v.y; }
 static inline bool gl_all_bv3(bvec3 v) { return v.x && v.y && v.z; }
 static inline bool gl_all_bv4(bvec4 v) { return v.x && v.y && v.z && v.w; }
+
 static inline bool gl_any_bv2(bvec2 v) { return v.x || v.y; }
 static inline bool gl_any_bv3(bvec3 v) { return v.x || v.y || v.z; }
 static inline bool gl_any_bv4(bvec4 v) { return v.x || v.y || v.z || v.w; }
+
 static inline bvec2 gl_not_bv2(bvec2 v) { return bvec2_new(!v.x, !v.y); }
 static inline bvec3 gl_not_bv3(bvec3 v) { return bvec3_new(!v.x, !v.y, !v.z); }
 static inline bvec4 gl_not_bv4(bvec4 v) { return bvec4_new(!v.x, !v.y, !v.z, !v.w); }
+
 /* Float vector relational ops */
 static inline bvec2 gl_lessThan_v2(vec2 a, vec2 b) { return bvec2_new(a.x < b.x, a.y < b.y); }
 static inline bvec3 gl_lessThan_v3(vec3 a, vec3 b) { return bvec3_new(a.x < b.x, a.y < b.y, a.z < b.z); }
 static inline bvec4 gl_lessThan_v4(vec4 a, vec4 b) { return bvec4_new(a.x < b.x, a.y < b.y, a.z < b.z, a.w < b.w); }
+
 static inline bvec2 gl_lessThanEqual_v2(vec2 a, vec2 b) { return bvec2_new(a.x <= b.x, a.y <= b.y); }
 static inline bvec3 gl_lessThanEqual_v3(vec3 a, vec3 b) { return bvec3_new(a.x <= b.x, a.y <= b.y, a.z <= b.z); }
 static inline bvec4 gl_lessThanEqual_v4(vec4 a, vec4 b) { return bvec4_new(a.x <= b.x, a.y <= b.y, a.z <= b.z, a.w <= b.w); }
+
 static inline bvec2 gl_greaterThan_v2(vec2 a, vec2 b) { return bvec2_new(a.x > b.x, a.y > b.y); }
 static inline bvec3 gl_greaterThan_v3(vec3 a, vec3 b) { return bvec3_new(a.x > b.x, a.y > b.y, a.z > b.z); }
 static inline bvec4 gl_greaterThan_v4(vec4 a, vec4 b) { return bvec4_new(a.x > b.x, a.y > b.y, a.z > b.z, a.w > b.w); }
+
 static inline bvec2 gl_greaterThanEqual_v2(vec2 a, vec2 b) { return bvec2_new(a.x >= b.x, a.y >= b.y); }
 static inline bvec3 gl_greaterThanEqual_v3(vec3 a, vec3 b) { return bvec3_new(a.x >= b.x, a.y >= b.y, a.z >= b.z); }
 static inline bvec4 gl_greaterThanEqual_v4(vec4 a, vec4 b) { return bvec4_new(a.x >= b.x, a.y >= b.y, a.z >= b.z, a.w >= b.w); }
+
 static inline bvec2 gl_equal_v2(vec2 a, vec2 b) { return bvec2_new(a.x == b.x, a.y == b.y); }
 static inline bvec3 gl_equal_v3(vec3 a, vec3 b) { return bvec3_new(a.x == b.x, a.y == b.y, a.z == b.z); }
 static inline bvec4 gl_equal_v4(vec4 a, vec4 b) { return bvec4_new(a.x == b.x, a.y == b.y, a.z == b.z, a.w == b.w); }
+
 static inline bvec2 gl_notEqual_v2(vec2 a, vec2 b) { return bvec2_new(a.x != b.x, a.y != b.y); }
 static inline bvec3 gl_notEqual_v3(vec3 a, vec3 b) { return bvec3_new(a.x != b.x, a.y != b.y, a.z != b.z); }
 static inline bvec4 gl_notEqual_v4(vec4 a, vec4 b) { return bvec4_new(a.x != b.x, a.y != b.y, a.z != b.z, a.w != b.w); }
 
+/* Signed int vector relational ops */
+static inline bvec2 gl_lessThan_iv2(ivec2 a, ivec2 b) { return bvec2_new(a.x < b.x, a.y < b.y); }
+static inline bvec3 gl_lessThan_iv3(ivec3 a, ivec3 b) { return bvec3_new(a.x < b.x, a.y < b.y, a.z < b.z); }
+static inline bvec4 gl_lessThan_iv4(ivec4 a, ivec4 b) { return bvec4_new(a.x < b.x, a.y < b.y, a.z < b.z, a.w < b.w); }
+
+static inline bvec2 gl_lessThanEqual_iv2(ivec2 a, ivec2 b) { return bvec2_new(a.x <= b.x, a.y <= b.y); }
+static inline bvec3 gl_lessThanEqual_iv3(ivec3 a, ivec3 b) { return bvec3_new(a.x <= b.x, a.y <= b.y, a.z <= b.z); }
+static inline bvec4 gl_lessThanEqual_iv4(ivec4 a, ivec4 b) { return bvec4_new(a.x <= b.x, a.y <= b.y, a.z <= b.z, a.w <= b.w); }
+
+static inline bvec2 gl_greaterThan_iv2(ivec2 a, ivec2 b) { return bvec2_new(a.x > b.x, a.y > b.y); }
+static inline bvec3 gl_greaterThan_iv3(ivec3 a, ivec3 b) { return bvec3_new(a.x > b.x, a.y > b.y, a.z > b.z); }
+static inline bvec4 gl_greaterThan_iv4(ivec4 a, ivec4 b) { return bvec4_new(a.x > b.x, a.y > b.y, a.z > b.z, a.w > b.w); }
+
+static inline bvec2 gl_greaterThanEqual_iv2(ivec2 a, ivec2 b) { return bvec2_new(a.x >= b.x, a.y >= b.y); }
+static inline bvec3 gl_greaterThanEqual_iv3(ivec3 a, ivec3 b) { return bvec3_new(a.x >= b.x, a.y >= b.y, a.z >= b.z); }
+static inline bvec4 gl_greaterThanEqual_iv4(ivec4 a, ivec4 b) { return bvec4_new(a.x >= b.x, a.y >= b.y, a.z >= b.z, a.w >= b.w); }
+
+static inline bvec2 gl_equal_iv2(ivec2 a, ivec2 b) { return bvec2_new(a.x == b.x, a.y == b.y); }
+static inline bvec3 gl_equal_iv3(ivec3 a, ivec3 b) { return bvec3_new(a.x == b.x, a.y == b.y, a.z == b.z); }
+static inline bvec4 gl_equal_iv4(ivec4 a, ivec4 b) { return bvec4_new(a.x == b.x, a.y == b.y, a.z == b.z, a.w == b.w); }
+static inline bvec2 gl_notEqual_iv2(ivec2 a, ivec2 b) { return bvec2_new(a.x != b.x, a.y != b.y); }
+static inline bvec3 gl_notEqual_iv3(ivec3 a, ivec3 b) { return bvec3_new(a.x != b.x, a.y != b.y, a.z != b.z); }
+static inline bvec4 gl_notEqual_iv4(ivec4 a, ivec4 b) { return bvec4_new(a.x != b.x, a.y != b.y, a.z != b.z, a.w != b.w); }
+/* Unsigned int vector relational ops */
+static inline bvec2 gl_lessThan_uv2(uvec2 a, uvec2 b) { return bvec2_new(a.x < b.x, a.y < b.y); }
+static inline bvec3 gl_lessThan_uv3(uvec3 a, uvec3 b) { return bvec3_new(a.x < b.x, a.y < b.y, a.z < b.z); }
+static inline bvec4 gl_lessThan_uv4(uvec4 a, uvec4 b) { return bvec4_new(a.x < b.x, a.y < b.y, a.z < b.z, a.w < b.w); }
+static inline bvec2 gl_lessThanEqual_uv2(uvec2 a, uvec2 b) { return bvec2_new(a.x <= b.x, a.y <= b.y); }
+static inline bvec3 gl_lessThanEqual_uv3(uvec3 a, uvec3 b) { return bvec3_new(a.x <= b.x, a.y <= b.y, a.z <= b.z); }
+static inline bvec4 gl_lessThanEqual_uv4(uvec4 a, uvec4 b) { return bvec4_new(a.x <= b.x, a.y <= b.y, a.z <= b.z, a.w <= b.w); }
+static inline bvec2 gl_greaterThan_uv2(uvec2 a, uvec2 b) { return bvec2_new(a.x > b.x, a.y > b.y); }
+static inline bvec3 gl_greaterThan_uv3(uvec3 a, uvec3 b) { return bvec3_new(a.x > b.x, a.y > b.y, a.z > b.z); }
+static inline bvec4 gl_greaterThan_uv4(uvec4 a, uvec4 b) { return bvec4_new(a.x > b.x, a.y > b.y, a.z > b.z, a.w > b.w); }
+static inline bvec2 gl_greaterThanEqual_uv2(uvec2 a, uvec2 b) { return bvec2_new(a.x >= b.x, a.y >= b.y); }
+static inline bvec3 gl_greaterThanEqual_uv3(uvec3 a, uvec3 b) { return bvec3_new(a.x >= b.x, a.y >= b.y, a.z >= b.z); }
+static inline bvec4 gl_greaterThanEqual_uv4(uvec4 a, uvec4 b) { return bvec4_new(a.x >= b.x, a.y >= b.y, a.z >= b.z, a.w >= b.w); }
+static inline bvec2 gl_equal_uv2(uvec2 a, uvec2 b) { return bvec2_new(a.x == b.x, a.y == b.y); }
+static inline bvec3 gl_equal_uv3(uvec3 a, uvec3 b) { return bvec3_new(a.x == b.x, a.y == b.y, a.z == b.z); }
+static inline bvec4 gl_equal_uv4(uvec4 a, uvec4 b) { return bvec4_new(a.x == b.x, a.y == b.y, a.z == b.z, a.w == b.w); }
+static inline bvec2 gl_notEqual_uv2(uvec2 a, uvec2 b) { return bvec2_new(a.x != b.x, a.y != b.y); }
+static inline bvec3 gl_notEqual_uv3(uvec3 a, uvec3 b) { return bvec3_new(a.x != b.x, a.y != b.y, a.z != b.z); }
+static inline bvec4 gl_notEqual_uv4(uvec4 a, uvec4 b) { return bvec4_new(a.x != b.x, a.y != b.y, a.z != b.z, a.w != b.w); }
+
 /* ============================================================================
-• 
-	7. MAT2, MAT3 & MAT4 LINEAR ALGEBRA (COLUMN-MAJOR)
-• ============================================================================ */
+ * 7. MAT2, MAT3 & MAT4 LINEAR ALGEBRA (COLUMN-MAJOR)
+ * ============================================================================ */
+
 /* --- mat2 --- */
 static inline mat2 mat2_add(mat2 a, mat2 b) {
 	mat2 r;
@@ -547,6 +606,7 @@ static inline mat2 mat2_mul_f(mat2 a, float s) {
 }
 static inline mat2 f_mul_mat2(float s, mat2 a) { return mat2_mul_f(a, s); }
 static inline mat2 mat2_div_f(mat2 a, float s) { return mat2_mul_f(a, 1.0f / s); }
+
 static inline mat2 mat2_mul(mat2 a, mat2 b) {
 	mat2 r;
 	r.m[0] = a.m[0]*b.m[0] + a.m[2]*b.m[1];
@@ -555,35 +615,42 @@ static inline mat2 mat2_mul(mat2 a, mat2 b) {
 	r.m[3] = a.m[1]*b.m[2] + a.m[3]*b.m[3];
 	return r;
 }
+
 static inline vec2 mat2_mul_v2(mat2 m, vec2 v) {
 	return vec2_new(
 		m.m[0]*v.x + m.m[2]*v.y,
 		m.m[1]*v.x + m.m[3]*v.y
 	);
 }
+
 static inline vec2 v2_mul_mat2(vec2 v, mat2 m) {
 	return vec2_new(
-		v.xm.m[0] + v.ym.m[1],
-		v.xm.m[2] + v.ym.m[3]
+		v.x*m.m[0] + v.y*m.m[1],
+		v.x*m.m[2] + v.y*m.m[3]
 	);
 }
+
 static inline mat2 mat2_matrixCompMult(mat2 a, mat2 b) {
 	mat2 r;
 	for (int i = 0; i < 4; ++i) r.m[i] = a.m[i] * b.m[i];
 	return r;
 }
+
 static inline mat2 mat2_outerProduct(vec2 c, vec2 r) {
 	return mat2_cols(vec2_mul(c, r.x), vec2_mul(c, r.y));
 }
+
 static inline mat2 mat2_transpose(mat2 m) {
 	mat2 r;
 	r.m[0] = m.m[0]; r.m[2] = m.m[1];
 	r.m[1] = m.m[2]; r.m[3] = m.m[3];
 	return r;
 }
+
 static inline float mat2_determinant(mat2 m) {
 	return m.m[0]*m.m[3] - m.m[2]*m.m[1];
 }
+
 static inline mat2 mat2_inverse(mat2 m) {
 	float det = mat2_determinant(m);
 	if (fabsf(det) < 1e-8f) return mat2_identity();
@@ -595,6 +662,7 @@ static inline mat2 mat2_inverse(mat2 m) {
 	r.m[3] =  m.m[0] * inv_det;
 	return r;
 }
+
 /* --- mat3 --- */
 static inline mat3 mat3_add(mat3 a, mat3 b) {
 	mat3 r;
@@ -613,18 +681,20 @@ static inline mat3 mat3_mul_f(mat3 a, float s) {
 }
 static inline mat3 f_mul_mat3(float s, mat3 a) { return mat3_mul_f(a, s); }
 static inline mat3 mat3_div_f(mat3 a, float s) { return mat3_mul_f(a, 1.0f / s); }
+
 static inline mat3 mat3_mul(mat3 a, mat3 b) {
 	mat3 r;
 	for (int col = 0; col < 3; ++col) {
 		for (int row = 0; row < 3; ++row) {
 			r.m[col * 3 + row] =
-			a.m[0 * 3 + row] * b.m[col * 3 + 0] +
-			a.m[1 * 3 + row] * b.m[col * 3 + 1] +
-			a.m[2 * 3 + row] * b.m[col * 3 + 2];
+				a.m[0 * 3 + row] * b.m[col * 3 + 0] +
+				a.m[1 * 3 + row] * b.m[col * 3 + 1] +
+				a.m[2 * 3 + row] * b.m[col * 3 + 2];
 		}
 	}
 	return r;
 }
+
 static inline vec3 mat3_mul_v3(mat3 m, vec3 v) {
 	return vec3_new(
 		m.m[0]*v.x + m.m[3]*v.y + m.m[6]*v.z,
@@ -632,13 +702,15 @@ static inline vec3 mat3_mul_v3(mat3 m, vec3 v) {
 		m.m[2]*v.x + m.m[5]*v.y + m.m[8]*v.z
 	);
 }
+
 static inline vec3 v3_mul_mat3(vec3 v, mat3 m) {
 	return vec3_new(
-		v.xm.m[0] + v.ym.m[1] + v.zm.m[2],
-		v.xm.m[3] + v.ym.m[4] + v.zm.m[5],
-		v.xm.m[6] + v.ym.m[7] + v.z*m.m[8]
+		v.x*m.m[0] + v.y*m.m[1] + v.z*m.m[2],
+		v.x*m.m[3] + v.y*m.m[4] + v.z*m.m[5],
+		v.x*m.m[6] + v.y*m.m[7] + v.z*m.m[8]
 	);
 }
+
 static inline mat3 mat3_from_mat4(mat4 m) {
 	mat3 r;
 	r.m[0] = m.m[0]; r.m[1] = m.m[1]; r.m[2] = m.m[2];
@@ -646,14 +718,17 @@ static inline mat3 mat3_from_mat4(mat4 m) {
 	r.m[6] = m.m[8]; r.m[7] = m.m[9]; r.m[8] = m.m[10];
 	return r;
 }
+
 static inline mat3 mat3_matrixCompMult(mat3 a, mat3 b) {
 	mat3 r;
 	for (int i = 0; i < 9; ++i) r.m[i] = a.m[i] * b.m[i];
 	return r;
 }
+
 static inline mat3 mat3_outerProduct(vec3 c, vec3 r) {
 	return mat3_cols(vec3_mul(c, r.x), vec3_mul(c, r.y), vec3_mul(c, r.z));
 }
+
 static inline mat3 mat3_transpose(mat3 m) {
 	mat3 r;
 	for (int c = 0; c < 3; ++c)
@@ -661,12 +736,14 @@ static inline mat3 mat3_transpose(mat3 m) {
 			r.m[c * 3 + row] = m.m[row * 3 + c];
 	return r;
 }
+
 static inline float mat3_determinant(mat3 m) {
 	return
 		m.m[0] * (m.m[4]*m.m[8] - m.m[7]*m.m[5]) -
 		m.m[3] * (m.m[1]*m.m[8] - m.m[7]*m.m[2]) +
 		m.m[6] * (m.m[1]*m.m[5] - m.m[4]*m.m[2]);
 }
+
 static inline mat3 mat3_inverse(mat3 m) {
 	float det = mat3_determinant(m);
 	if (fabsf(det) < 1e-8f) return mat3_identity();
@@ -701,6 +778,7 @@ static inline mat4 mat4_mul_f(mat4 a, float s) {
 }
 static inline mat4 f_mul_mat4(float s, mat4 a) { return mat4_mul_f(a, s); }
 static inline mat4 mat4_div_f(mat4 a, float s) { return mat4_mul_f(a, 1.0f / s); }
+
 static inline vec4 mat4_mul_v4(const mat4* m, vec4 v) {
 	return vec4_new(
 		m->m[0]*v.x + m->m[4]*v.y + m->m[8]*v.z  + m->m[12]*v.w,
@@ -709,14 +787,16 @@ static inline vec4 mat4_mul_v4(const mat4* m, vec4 v) {
 		m->m[3]*v.x + m->m[7]*v.y + m->m[11]*v.z + m->m[15]*v.w
 	);
 }
+
 static inline vec4 v4_mul_mat4(vec4 v, const mat4* m) {
 	return vec4_new(
-		v.xm->m[0]  + v.ym->m[1]  + v.zm->m[2]  + v.wm->m[3],
-		v.xm->m[4]  + v.ym->m[5]  + v.zm->m[6]  + v.wm->m[7],
-		v.xm->m[8]  + v.ym->m[9]  + v.zm->m[10] + v.wm->m[11],
-		v.xm->m[12] + v.ym->m[13] + v.zm->m[14] + v.wm->m[15]
+		v.x*m->m[0]  + v.y*m->m[1]  + v.z*m->m[2]  + v.w*m->m[3],
+		v.x*m->m[4]  + v.y*m->m[5]  + v.z*m->m[6]  + v.w*m->m[7],
+		v.x*m->m[8]  + v.y*m->m[9]  + v.z*m->m[10] + v.w*m->m[11],
+		v.x*m->m[12] + v.y*m->m[13] + v.z*m->m[14] + v.w*m->m[15]
 	);
 }
+
 static inline mat4 mat4_from_mat3(mat3 m) {
 	mat4 r = mat4_identity();
 	r.m[0] = m.m[0]; r.m[1] = m.m[1]; r.m[2]  = m.m[2];
@@ -724,71 +804,13 @@ static inline mat4 mat4_from_mat3(mat3 m) {
 	r.m[8] = m.m[6]; r.m[9] = m.m[7]; r.m[10] = m.m[8];
 	return r;
 }
+
 static inline mat4 mat4_matrixCompMult(mat4 a, mat4 b) {
 	mat4 r;
-	for (int i = 0; i < 16; ++i) r.m[i] = a.m[i] * b.m[i];
+	for (int i = 0; i m[row * 4 + c];
 	return r;
 }
-static inline mat4 mat4_outerProduct(vec4 c, vec4 r) {
-	return mat4_cols(vec4_mul_f(c, r.x), vec4_mul_f(c, r.y), vec4_mul_f(c, r.z), vec4_mul_f(c, r.w));
-}
-static inline mat4 mat4_translate(vec3 t) {
-	mat4 r = mat4_identity();
-	r.m[12] = t.x; r.m[13] = t.y; r.m[14] = t.z;
-	return r;
-}
-static inline mat4 mat4_scale(vec3 s) {
-	mat4 r = mat4_identity();
-	r.m[0] = s.x; r.m[5] = s.y; r.m[10] = s.z;
-	return r;
-}
-static inline mat4 mat4_rotate(float angle_rad, vec3 axis) {
-	vec3 a = vec3_normalize(axis);
-	float c = cosf(angle_rad), s = sinf(angle_rad), omc = 1.0f - c;
-	mat4 r = mat4_identity();
-	r.m[0] = a.xa.xomc + c;     r.m[4] = a.xa.yomc - a.zs; r.m[8]  = a.xa.zomc + a.ys;
-	r.m[1] = a.ya.xomc + a.zs; r.m[5] = a.ya.yomc + c;     r.m[9]  = a.ya.zomc - a.xs;
-	r.m[2] = a.za.xomc - a.ys; r.m[6] = a.za.yomc + a.xs; r.m[10] = a.za.zomc + c;
-	return r;
-}
-static inline mat4 mat4_perspective(float fov_rad, float aspect, float znear, float zfar) {
-	mat4 r;
-	memset(r.m, 0, sizeof(r.m));
-	float f = 1.0f / tanf(fov_rad * 0.5f);
-	r.m[0]  = f / aspect;
-	r.m[5]  = f;
-	r.m[10] = (zfar + znear) / (znear - zfar);
-	r.m[11] = -1.0f;
-	r.m[14] = (2.0f * zfar * znear) / (znear - zfar);
-	return r;
-}
-static inline mat4 mat4_ortho(float left, float right, float bottom, float top, float znear, float zfar) {
-	mat4 r = mat4_identity();
-	r.m[0]  = 2.0f / (right - left);
-	r.m[5]  = 2.0f / (top - bottom);
-	r.m[10] = -2.0f / (zfar - znear);
-	r.m[12] = -(right + left) / (right - left);
-	r.m[13] = -(top + bottom) / (top - bottom);
-	r.m[14] = -(zfar + znear) / (zfar - znear);
-	return r;
-}
-static inline mat4 mat4_lookAt(vec3 eye, vec3 center, vec3 up) {
-	vec3 f = vec3_normalize(vec3_sub(center, eye));
-	vec3 s = vec3_normalize(vec3_cross(f, up));
-	vec3 u = vec3_cross(s, f);
-	mat4 r = mat4_identity();
-	r.m[0] = s.x; r.m[4] = s.y; r.m[8]  = s.z;  r.m[12] = -vec3_dot(s, eye);
-	r.m[1] = u.x; r.m[5] = u.y; r.m[9]  = u.z;  r.m[13] = -vec3_dot(u, eye);
-	r.m[2] = -f.x; r.m[6] = -f.y; r.m[10] = -f.z; r.m[14] = vec3_dot(f, eye);
-	return r;
-}
-static inline mat4 mat4_transpose(const mat4* m) {
-	mat4 r;
-	for (int c = 0; c < 4; ++c)
-		for (int row = 0; row < 4; ++row)
-			r.m[c * 4 + row] = m->m[row * 4 + c];
-	return r;
-}
+
 static inline float mat4_determinant(const mat4* src) {
 	const float* m = src->m;
 	float c0 = m[5]*m[10]*m[15] - m[5]*m[11]*m[14] - m[9]*m[6]*m[15] + m[9]*m[7]*m[14] + m[13]*m[6]*m[11] - m[13]*m[7]*m[10];
@@ -797,6 +819,7 @@ static inline float mat4_determinant(const mat4* src) {
 	float c3 = -m[4]*m[9]*m[14]  + m[4]*m[10]*m[13] + m[8]*m[5]*m[14] - m[8]*m[6]*m[13] - m[12]*m[5]*m[10] + m[12]*m[6]*m[9];
 	return m[0]*c0 + m[1]*c1 + m[2]*c2 + m[3]*c3;
 }
+
 static inline mat4 mat4_inverse(const mat4* src) {
 	const float* m = src->m;
 	float inv[16], det;
@@ -816,6 +839,7 @@ static inline mat4 mat4_inverse(const mat4* src) {
 	inv[7]  =  m[0]*m[6]*m[11]  - m[0]*m[7]*m[10]  - m[4]*m[2]*m[11] + m[4]*m[3]*m[10] + m[8]*m[2]*m[7]   - m[8]*m[3]*m[6];
 	inv[11] = -m[0]*m[5]*m[11]  + m[0]*m[7]*m[9]   + m[4]*m[1]*m[11] - m[4]*m[3]*m[9]  - m[8]*m[1]*m[7]   + m[8]*m[3]*m[5];
 	inv[15] =  m[0]*m[5]*m[10]  - m[0]*m[6]*m[9]   - m[4]*m[1]*m[10] + m[4]*m[2]*m[9]  + m[8]*m[1]*m[6]   - m[8]*m[2]*m[5];
+
 	det = m[0]*inv[0] + m[1]*inv[4] + m[2]*inv[8] + m[3]*inv[12];
 	mat4 r;
 	if (fabsf(det) < 1e-8f) return mat4_identity();
@@ -825,3 +849,4 @@ static inline mat4 mat4_inverse(const mat4* src) {
 }
 
 #endif /* GLANG_MATH_H */
+	
