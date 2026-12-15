@@ -604,7 +604,15 @@ TYPE_MAP = {
 	"vec4": "vec4",
 	"ivec2": "ivec2",
 	"ivec3": "ivec3",
+	"ivec4": "ivec4",
+	"uvec2": "uvec2",
 	"uvec3": "uvec3",
+	"uvec4": "uvec4",
+	"bvec2": "bvec2",
+	"bvec3": "bvec3",
+	"bvec4": "bvec4",
+	"mat2": "mat2",
+	"mat3": "mat3",
 	"mat4": "mat4",
 	"Shader": "gl_shader"
 }
@@ -612,6 +620,17 @@ TYPE_MAP = {
 SWIZZLE_MAP = {
 	"r": "x", "g": "y", "b": "z", "a": "w",
 	"x": "x", "y": "y", "z": "z", "w": "w",
+}
+
+VEC_SCALAR_TYPE = {
+	"vec2": "float", "vec3": "float", "vec4": "float",
+	"ivec2": "int", "ivec3": "int", "ivec4": "int",
+	"uvec2": "uint", "uvec3": "uint", "uvec4": "uint",
+	"bvec2": "bool", "bvec3": "bool", "bvec4": "bool",
+}
+
+VEC_PREFIX = {
+	"float": "vec", "int": "ivec", "uint": "uvec", "bool": "bvec"
 }
 
 
@@ -759,8 +778,7 @@ class C99CodeGen:
 		if p.ptype.is_array and p.ptype.storage == "link":
 			return f"gl_slice_{p.ptype.base} {p.name}"
 		if p.qual == "in":
-			# Pass small structs/scalars by value; pass large structs (>16B) by const pointer
-			if p.ptype.base in ("mat4",):
+			if p.ptype.base in ("mat2", "mat3", "mat4"):
 				self.ref_params.add(p.name)
 				return f"const {ct}* restrict {p.name}"
 			return f"{ct} {p.name}"
@@ -768,6 +786,7 @@ class C99CodeGen:
 			self.ref_params.add(p.name)
 			return f"{ct}* restrict {p.name}"
 		return f"{ct} {p.name}"
+
 
 	def emit_func(self, node: FuncDecl):
 		# Rule 1 Check: Ensure no function returns a 'link' pointing to local stack memory
@@ -978,9 +997,12 @@ class C99CodeGen:
 
 		if isinstance(expr, UnaryOp):
 			inner = self.emit_expr(expr.expr)
-			expr.inferred_type = expr.expr.inferred_type
-			if expr.op == "-" and expr.inferred_type == "vec3":
-				return f"vec3_mul_f({inner}, -1.0f)"
+			it = expr.expr.inferred_type
+			expr.inferred_type = it
+			if expr.op == "-" and it in ("vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4"):
+				return f"{it}_neg({inner})"
+			if expr.op == "-" and it in ("mat2", "mat3", "mat4"):
+				return f"{it}_mul_f({inner}, -1.0f)"
 			return f"{inner}{expr.op}" if expr.postfix else f"({expr.op}{inner})"
 
 		if isinstance(expr, MemberExpr):
@@ -994,18 +1016,18 @@ class C99CodeGen:
 				if obj_storage == "link":
 					expr.inferred_type = "uint64"
 					return f"{obj_code}.len"
-					
-			if ot in ("vec2", "vec3", "vec4", "uvec3", "ivec2", "ivec3"):
+
+			if ot in VEC_SCALAR_TYPE:
 				mapped = "".join(SWIZZLE_MAP.get(ch, ch) for ch in expr.member)
+				st = VEC_SCALAR_TYPE[ot]
 				if len(mapped) == 1:
-					expr.inferred_type = (
-						"uint" if ot.startswith("u")
-						else ("int" if ot.startswith("i") else "float")
-					)
+					expr.inferred_type = st
 					return f"{obj_code}.{mapped}"
-				if len(mapped) == 2:
-					expr.inferred_type = "vec2"
-					return f"vec2_make({obj_code}.{mapped[0]}, {obj_code}.{mapped[1]})"
+				if 2 <= len(mapped) <= 4:
+					res_t = f"{VEC_PREFIX[st]}{len(mapped)}"
+					expr.inferred_type = res_t
+					comps = ", ".join(f"{obj_code}.{c}" for c in mapped)
+					return f"{res_t}_new({comps})"
 
 			if ot in self.structs:
 				expr.inferred_type = self.structs[ot][expr.member]
@@ -1017,6 +1039,11 @@ class C99CodeGen:
 			obj_code = self.emit_expr(expr.obj)
 			idx_code = self.emit_expr(expr.index)
 			ot = expr.obj.inferred_type
+			if ot in ("mat2", "mat3", "mat4"):
+				col_t = {"mat2": "vec2", "mat3": "vec3", "mat4": "vec4"}[ot]
+				expr.inferred_type = col_t
+				return f"{ot}_get_col({obj_code}, {idx_code})"
+
 			elem_t = ot[:-2] if ot.endswith("[]") else ot
 			expr.inferred_type = elem_t
 
@@ -1029,7 +1056,7 @@ class C99CodeGen:
 					return f"{obj_code}.data[{idx_code}]"
 
 			return f"{obj_code}[{idx_code}]"
-			
+
 		if isinstance(expr, SliceExpr):
 			obj_code = self.emit_expr(expr.obj)
 			ot = expr.obj.inferred_type
@@ -1041,20 +1068,15 @@ class C99CodeGen:
 			start_c = self.emit_expr(expr.start) if expr.start is not None else "0"
 			if isinstance(expr.obj, Ident):
 				_, obj_storage = self.lookup_var(expr.obj.name)
-				if obj_storage == "stack":
+				if obj_storage in ("stack", "link"):
 					end_c = self.emit_expr(expr.end) if expr.end is not None else f"{obj_code}.len"
+					cast_prefix = f"({ct}*)" if obj_storage == "stack" else ""
 					return (
 						f"({{ size_t _s = (size_t)({start_c}), _e = (size_t)({end_c}); "
 						f"glang_check_slice_bounds(_s, _e, {obj_code}.len); "
-						f"(gl_slice_{elem_t}){{ ({ct}*){obj_code}.data + _s, _e - _s }}; }})"
+						f"(gl_slice_{elem_t}){{ {cast_prefix}{obj_code}.data + _s, _e - _s }}; }})"
 					)
-				if obj_storage == "link":
-					end_c = self.emit_expr(expr.end) if expr.end is not None else f"{obj_code}.len"
-					return (
-						f"({{ size_t _s = (size_t)({start_c}), _e = (size_t)({end_c}); "
-						f"glang_check_slice_bounds(_s, _e, {obj_code}.len); "
-						f"(gl_slice_{elem_t}){{ {obj_code}.data + _s, _e - _s }}; }})"
-					)
+
 					
 		if isinstance(expr, BinaryOp):
 			if expr.op == "=" and isinstance(expr.left, Ident):
