@@ -7,7 +7,7 @@ extern void gl_clear(vec3 color);
 extern void gl_draw_demo_triangle();
 
 // Inline GPU Shader Program
-shader GradientTriangle 
+shader GradientTriangle
 {
 	vertex 
 	{
