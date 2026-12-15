@@ -1293,9 +1293,16 @@ class C99CodeGen:
 			if "." in fn:
 				obj_name, method = fn.split(".", 1)
 				obj_type, storage = self.lookup_var(obj_name)
-				if storage == "stack" and obj_type.endswith("[]") and method in ("push", "pop"):
+				if storage == "stack" and obj_type.endswith("[]") and method in ("push", "pop", "resize"):
 					self.check_link_borrow(obj_name, method)
 					ct = TYPE_MAP.get(obj_type[:-2], obj_type[:-2])
+					if method == "resize":
+						expr.inferred_type = "void"
+						return (
+							f"({{ size_t _n = (size_t)({arg_codes[0]}); "
+							f"while ({obj_name}.len < _n) {{ {ct} _z = {{0}}; GLANG_SARRAY_PUSH({obj_name}, {ct}, _z); }} "
+							f"if ({obj_name}.len > _n) {{ glang_stack_restore({obj_name}.base_offset + _n * sizeof({ct})); {obj_name}.len = _n; }} }})"
+						)
 					expr.inferred_type = "void" if method == "push" else obj_type[:-2]
 					return f"GLANG_SARRAY_PUSH({obj_name}, {ct}, {arg_codes[0]})" if method == "push" else f"GLANG_SARRAY_POP({obj_name}, {ct})"
 
