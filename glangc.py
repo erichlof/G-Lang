@@ -980,6 +980,71 @@ class C99CodeGen:
 					return
 			self.emit(f"{self.emit_expr(stmt.expr)};")
 
+	def infer_binop_type(self, op: str, lt: str, rt: str) -> str:
+		if op == "*" and lt in ("mat2", "mat3", "mat4"):
+			if rt == lt:
+				return lt
+			return {"mat2": "vec2", "mat3": "vec3", "mat4": "vec4"}.get(lt, lt)
+		if op == "*" and rt in ("mat2", "mat3", "mat4"):
+			if lt == rt:
+				return rt
+			return {"mat2": "vec2", "mat3": "vec3", "mat4": "vec4"}.get(rt, rt)
+		if lt in VEC_SCALAR_TYPE or lt in ("mat2", "mat3", "mat4"):
+			return lt
+		return rt
+
+	def emit_vec_mat_binop(self, op: str, l_code: str, r_code: str, lt: str, rt: str) -> Optional[str]:
+		if op not in ("+", "-", "*", "/"):
+			return None
+
+		# Float, signed int, and unsigned int vectors
+		all_vecs = ("vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "uvec2", "uvec3", "uvec4")
+		scalar_suffix = {"float": "f", "int": "i", "uint": "u"}
+
+		if lt in all_vecs and rt == lt:
+			fn_map = {"+": "add", "-": "sub", "*": "mul_v", "/": "div_v"}
+			return f"{lt}_{fn_map[op]}({l_code}, {r_code})"
+
+		if lt in all_vecs and rt in scalar_suffix:
+			suf = scalar_suffix[rt]
+			fn_map = {"+": f"add_{suf}", "-": f"sub_{suf}", "*": f"mul_{suf}", "/": f"div_{suf}"}
+			return f"{lt}_{fn_map[op]}({l_code}, {r_code})"
+
+		if rt in all_vecs and lt in scalar_suffix:
+			suf = scalar_suffix[lt]
+			fn_map = {"+": f"{suf}_add_{rt}", "-": f"{suf}_sub_{rt}", "*": f"{suf}_mul_{rt}", "/": f"{suf}_div_{rt}"}
+			return f"{fn_map[op]}({l_code}, {r_code})"
+
+		# Matrices (mat2, mat3, mat4)
+		mats = ("mat2", "mat3", "mat4")
+		mat_vec = {"mat2": "vec2", "mat3": "vec3", "mat4": "vec4"}
+		vec_prefix = {"vec2": "v2", "vec3": "v3", "vec4": "v4"}
+
+		if lt in mats and rt == lt and op in ("+", "-", "*"):
+			fn_map = {"+": "add", "-": "sub", "*": "mul"}
+			return f"{lt}_{fn_map[op]}({l_code}, {r_code})"
+
+		if lt in mats and rt == "float" and op in ("*", "/"):
+			fn_map = {"*": "mul_f", "/": "div_f"}
+			return f"{lt}_{fn_map[op]}({l_code}, {r_code})"
+
+		if rt in mats and lt == "float" and op == "*":
+			return f"f_mul_{rt}({l_code}, {r_code})"
+
+		if op == "*" and lt in mats and rt == mat_vec[lt]:
+			vp = vec_prefix[rt]
+			if lt == "mat4":
+				return f"mat4_mul_v4(&({l_code}), {r_code})"
+			return f"{lt}_mul_{vp}({l_code}, {r_code})"
+
+		if op == "*" and rt in mats and lt == mat_vec[rt]:
+			vp = vec_prefix[lt]
+			if rt == "mat4":
+				return f"v4_mul_mat4({l_code}, &({r_code}))"
+			return f"{vp}_mul_{rt}({l_code}, {r_code})"
+
+		return None
+
 	def emit_expr(self, expr: object) -> str:
 		if isinstance(expr, Literal):
 			if expr.kind == "float":
