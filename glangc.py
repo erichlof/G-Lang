@@ -1556,17 +1556,80 @@ class C99CodeGen:
 
 
 # =========================================================================
-# 5. CLI DRIVER & NATIVE WINDOWS COMPILER INVOCATION
+# 5. CLI DRIVER & CROSS-PLATFORM COMPILER INVOCATION
 # =========================================================================
 
+def pkg_config_flags(pkg: str) -> List[str]:
+	if not shutil.which("pkg-config"):
+		return []
+	try:
+		out = subprocess.check_output(
+			["pkg-config", "--cflags", "--libs", pkg],
+			stderr=subprocess.DEVNULL,
+			text=True
+		).strip()
+		return out.split() if out else []
+	except subprocess.CalledProcessError:
+		return []
+
+def build_compile_cmd(c_path: str, base_name: str, web: bool) -> Tuple[Optional[List[str]], str]:
+	if web:
+		out_path = base_name + ".html"
+		if not shutil.which("emcc"):
+			return None, out_path
+		return [
+			"emcc", "-O3", "-std=c99", "-I.", c_path, "-o", out_path,
+			"-sUSE_SDL=3", "-sFULL_ES3=1", "-sALLOW_MEMORY_GROWTH=1",
+			"-sINITIAL_MEMORY=134217728"
+		], out_path
+
+	plat = sys.platform
+	out_path = base_name + (".exe" if plat == "win32" else "")
+	cc = shutil.which("gcc") or shutil.which("clang")
+
+	if plat == "win32":
+		if cc:
+			return [
+				cc, "-O3", "-std=c99", "-I.", c_path, "-o", out_path,
+				"-Isdl3/include", "-Lsdl3/lib",
+				"-lSDL3", "-lopengl32", "-lgdi32", "-luser32", "-lm"
+			], out_path
+		if shutil.which("cl"):
+			return ["cl", "/O2", "/std:c11", "/I.", c_path, f"/Fe:{out_path}"], out_path
+		return None, out_path
+
+	if not cc:
+		return None, out_path
+
+	sdl_flags = pkg_config_flags("sdl3")
+	if plat == "darwin":
+		if not sdl_flags:
+			sdl_flags = ["-I/opt/homebrew/include", "-L/opt/homebrew/lib", "-lSDL3"]
+		return [
+			cc, "-O3", "-std=c99", "-I.", c_path, "-o", out_path,
+			*sdl_flags, "-framework", "OpenGL", "-framework", "Cocoa",
+			"-framework", "IOKit", "-framework", "CoreVideo", "-lm"
+		], out_path
+
+	# Linux / BSD
+	if not sdl_flags:
+		sdl_flags = ["-Isdl3/include", "-Lsdl3/lib", "-lSDL3"]
+	return [
+		cc, "-O3", "-std=c99", "-I.", c_path, "-o", out_path,
+		*sdl_flags, "-lGL", "-lm", "-ldl", "-lpthread"
+	], out_path
+
 def main():
-	if len(sys.argv) < 2:
-		print("Usage: python glangc.py <source.gl>")
+	args = [a for a in sys.argv[1:] if not a.startswith("--")]
+	flags = {a for a in sys.argv[1:] if a.startswith("--")}
+
+	if not args:
+		print("Usage: python glangc.py <source.gl> [--web] [--c-only]")
 		sys.exit(1)
 
-	src_path = sys.argv[1]
-	c_path = src_path.rsplit(".", 1)[0] + ".c"
-	exe_path = src_path.rsplit(".", 1)[0] + ".exe"
+	src_path = args[0]
+	base_name = src_path.rsplit(".", 1)[0]
+	c_path = base_name + ".c"
 
 	with open(src_path, "r", encoding="utf-8") as f:
 		source = f.read()
@@ -1579,29 +1642,20 @@ def main():
 		f.write(c_code)
 
 	print(f"[glangc] Generated C99 source: {c_path}")
-
-	if shutil.which("gcc"):
-		cmd = [
-			"gcc", "-O3", "-std=c99", "-I.", c_path, "-o", exe_path,
-			"-Isdl3/include", "-Lsdl3/lib",
-			"-lSDL3", "-lopengl32", "-lgdi32", "-luser32", "-lm"
-		]
-	elif shutil.which("clang"):
-		cmd = [
-			"clang", "-O3", "-std=c99", "-I.", c_path, "-o", exe_path,
-			"-Isdl3/include", "-Lsdl3/lib",
-			"-lSDL3", "-lopengl32", "-lgdi32", "-luser32"
-		]
-	elif shutil.which("cl"):
-		cmd = ["cl", "/O2", "/std:c11", "/I.", c_path, f"/Fe:{exe_path}"]
-
-	else:
-		print("[glangc] No C compiler found in PATH. Generated C file is ready to compile manually.")
+	if "--c-only" in flags:
 		return
 
-	print(f"[glangc] Compiling native binary: {' '.join(cmd)}")
+	is_web = "--web" in flags
+	cmd, out_path = build_compile_cmd(c_path, base_name, is_web)
+	if not cmd:
+		target_hint = "emcc (Emscripten)" if is_web else "a C99 compiler"
+		print(f"[glangc] {target_hint} not found in PATH. Generated C file is ready to compile manually.")
+		return
+
+	print(f"[glangc] Compiling target ({sys.platform if not is_web else 'web'}): {' '.join(cmd)}")
 	subprocess.run(cmd, check=True)
-	print(f"[glangc] Success! Run .\\{exe_path}")
+	run_hint = f"emrun {out_path}" if is_web else (f".\\{out_path}" if sys.platform == "win32" else f"./{out_path}")
+	print(f"[glangc] Success! Run {run_hint}")
 
 
 if __name__ == "__main__":
