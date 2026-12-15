@@ -26,6 +26,10 @@ typedef void   (APIENTRY *PFNGLDELETESHADERPROC)(GLuint);
 typedef GLint  (APIENTRY *PFNGLGETUNIFORMLOCATIONPROC)(GLuint, const GLchar*);
 typedef void   (APIENTRY *PFNGLUNIFORM1FPROC)(GLint, GLfloat);
 typedef void   (APIENTRY *PFNGLUNIFORM3FPROC)(GLint, GLfloat, GLfloat, GLfloat);
+typedef void   (APIENTRY *PFNGLUNIFORM1IPROC)(GLint, GLint);
+typedef void   (APIENTRY *PFNGLUNIFORM2FPROC)(GLint, GLfloat, GLfloat);
+typedef void   (APIENTRY *PFNGLUNIFORM4FPROC)(GLint, GLfloat, GLfloat, GLfloat, GLfloat);
+typedef void   (APIENTRY *PFNGLUNIFORMMATRIX4FVPROC)(GLint, GLsizei, GLboolean, const GLfloat*);
 typedef void   (APIENTRY *PFNGLGENVERTEXARRAYSPROC)(GLsizei, GLuint*);
 typedef void   (APIENTRY *PFNGLBINDVERTEXARRAYPROC)(GLuint);
 typedef void   (APIENTRY *PFNGLGENBUFFERSPROC)(GLsizei, GLuint*);
@@ -47,6 +51,10 @@ static PFNGLDELETESHADERPROC            glDeleteShader;
 static PFNGLGETUNIFORMLOCATIONPROC      glGetUniformLocation;
 static PFNGLUNIFORM1FPROC               glUniform1f;
 static PFNGLUNIFORM3FPROC               glUniform3f;
+static PFNGLUNIFORM1IPROC               glUniform1i;
+static PFNGLUNIFORM2FPROC               glUniform2f;
+static PFNGLUNIFORM4FPROC               glUniform4f;
+static PFNGLUNIFORMMATRIX4FVPROC        glUniformMatrix4fv;
 static PFNGLGENVERTEXARRAYSPROC         glGenVertexArrays;
 static PFNGLBINDVERTEXARRAYPROC         glBindVertexArray;
 static PFNGLGENBUFFERSPROC              glGenBuffers;
@@ -70,6 +78,10 @@ static inline void gl_sdl_load_procs(void) {
     LOAD_SDL_GL(glGetUniformLocation,      PFNGLGETUNIFORMLOCATIONPROC);
     LOAD_SDL_GL(glUniform1f,               PFNGLUNIFORM1FPROC);
     LOAD_SDL_GL(glUniform3f,               PFNGLUNIFORM3FPROC);
+	LOAD_SDL_GL(glUniform1i,               PFNGLUNIFORM1IPROC);
+    LOAD_SDL_GL(glUniform2f,               PFNGLUNIFORM2FPROC);
+    LOAD_SDL_GL(glUniform4f,               PFNGLUNIFORM4FPROC);
+    LOAD_SDL_GL(glUniformMatrix4fv,        PFNGLUNIFORMMATRIX4FVPROC);
     LOAD_SDL_GL(glGenVertexArrays,         PFNGLGENVERTEXARRAYSPROC);
     LOAD_SDL_GL(glBindVertexArray,         PFNGLBINDVERTEXARRAYPROC);
     LOAD_SDL_GL(glGenBuffers,              PFNGLGENBUFFERSPROC);
@@ -381,6 +393,28 @@ static inline void gl_shader_set_float(gl_shader s, const char* name, float v) {
 
 static inline void gl_shader_set_vec3(gl_shader s, const char* name, vec3 v) {
     glUniform3f(glGetUniformLocation(s.id, name), v.x, v.y, v.z);
+}
+
+static inline void gl_clear_depth(vec3 color) {
+    glEnable(GL_DEPTH_TEST);
+    glClearColor(color.x, color.y, color.z, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+
+static inline void gl_shader_set_int(gl_shader s, const char* name, int32_t v) {
+    glUniform1i(glGetUniformLocation(s.id, name), v);
+}
+
+static inline void gl_shader_set_vec2(gl_shader s, const char* name, vec2 v) {
+    glUniform2f(glGetUniformLocation(s.id, name), v.x, v.y);
+}
+
+static inline void gl_shader_set_vec4(gl_shader s, const char* name, vec4 v) {
+    glUniform4f(glGetUniformLocation(s.id, name), v.x, v.y, v.z, v.w);
+}
+
+static inline void gl_shader_set_mat4(gl_shader s, const char* name, const mat4* m) {
+    glUniformMatrix4fv(glGetUniformLocation(s.id, name), 1, GL_FALSE, (*m).m);
 }
 
 static inline void gl_draw_demo_triangle(void) {
