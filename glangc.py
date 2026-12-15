@@ -1301,7 +1301,7 @@ class C99CodeGen:
 						return (
 							f"({{ size_t _n = (size_t)({arg_codes[0]}); "
 							f"while ({obj_name}.len < _n) {{ {ct} _z = {{0}}; GLANG_SARRAY_PUSH({obj_name}, {ct}, _z); }} "
-							f"if ({obj_name}.len > _n) {{ glang_stack_restore({obj_name}.base_offset + _n * sizeof({ct})); {obj_name}.len = _n; }} }})"
+							f"while ({obj_name}.len > _n) {{ GLANG_SARRAY_POP_VOID({obj_name}); }} }})"
 						)
 					expr.inferred_type = "void" if method == "push" else obj_type[:-2]
 					return f"GLANG_SARRAY_PUSH({obj_name}, {ct}, {arg_codes[0]})" if method == "push" else f"GLANG_SARRAY_POP({obj_name}, {ct})"
