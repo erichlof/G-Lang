@@ -2,16 +2,16 @@
 
 **An easy-to-use, C/GLSL-style compiled programming language (with no raw pointers) built for cross-platform graphics and game development.**
 
-G-Lang combines the clean, math-friendly syntax of **GLSL** with a zero-heap, compiler-managed **Data Stack** memory model inspired by the Goose programming language. Programs written in `.gl` files transpile directly to standard **C99** via `glangc.py` and compile into native executables powered by **SDL3** and **OpenGL 3.3**.
+G-Lang combines the clean, math-friendly syntax of **GLSL** with a zero-heap, compiler-managed **Data Stack** memory model inspired by the Goose programming language. Programs written in `.gl` files transpile directly to standard **C99** via `glangc.py` and compile into native executables (or WebAssembly via Emscripten) powered by **SDL3** and **OpenGL 3.3**.
 
 ---
 
 ## Key Features
 
-* **Familiar C & GLSL Prefix Syntax:** Uses C-style prefix declarations (`vec3 pos = vec3(0.0);`), first-class vector/matrix types (`vec2`, `vec3`, `vec4`, `uvec3`, `mat4`), component swizzling (`color.rgb`, `uv.xy`), and built-in math functions (`dot`, `normalize`, `clamp`, `mix`).
+* **Full GLSL Math & Operator Parity:** Uses C-style prefix declarations (`vec3 pos = vec3(0.0);`), first-class vector/matrix types (`vec2`–`vec4`, `ivec2`–`ivec4`, `uvec2`–`uvec4`, `bvec2`–`bvec4`, `mat2`, `mat3`, `mat4`), 1–4 component swizzling and swizzle write-backs (`color.rgb += tint`, `v.wzyx`), matrix column/element indexing (`m[i]`, `m[col][row]`), scalar-left and scalar-right operators, and GLSL built-in math functions (`dot`, `normalize`, `clamp`, `mix`, `perspective`, `lookAt`, `rotate`, `inverse`, `transpose`, etc.).
 * **No Raw Pointers or Heap Fragmentation:** Eliminates `malloc`, `free`, garbage collection, and null-pointer crashes. Functions use GLSL-style parameter qualifiers (`in`, `out`, `inout`), while dynamic buffers live on a virtual **Data Stack** (`stack`) accessed via compile-time verified slices (`link`).
-* **Inline GPU `shader` Blocks:** Write OpenGL `vertex` and `fragment` shaders directly inside your `.gl` source file. The compiler embeds shader strings into your binary and validates uniform types at compile time.
-* **Cross-Platform Runtime (`SDL3`):** Built on top of SDL3 for unified windowing, input, timers, and OpenGL context creation across Windows, macOS, Linux, iOS, and Web.
+* **Inline GPU `shader` Blocks:** Write OpenGL `vertex` and `fragment` shaders directly inside your `.gl` source file. The compiler embeds shader strings into your binary and validates `uniform` types at compile time.
+* **Cross-Platform Runtime (`SDL3`):** Built on top of SDL3 for unified windowing, keyboard/mouse/gamepad input, timers, and OpenGL 3.3 context creation across Windows, macOS, Linux, and Web (`--web`).
 
 ---
 
@@ -19,17 +19,19 @@ G-Lang combines the clean, math-friendly syntax of **GLSL** with a zero-heap, co
 
 ```text
 G-Lang/
-├── glangc.py           # G-Lang lexer, parser, safety checker, and C99 transpiler
-├── glang_runtime.h     # Virtual Data Stack arena allocator & GLSL vector/matrix math
-├── glang_math.h        # GLSL-style scalar, vector, and mat4 math library
-├── glang_sdl.h         # Cross-platform SDL3 windowing, events, and OpenGL 3.3 loader
-├── glang_opengl.h      # Standalone Win32 OpenGL 3.3 backend
-├── glang_win32.h       # Standalone Win32 GDI software framebuffer backend
+├── glangc.py               # G-Lang lexer, parser, safety checker, and cross-platform C99 transpiler
+├── glang_runtime.h         # Virtual Data Stack arena allocator & core vector/matrix types
+├── glang_math.h            # Full GLSL-style scalar, vector, relational, and mat2/mat3/mat4 math library
+├── glang_sdl.h             # Cross-platform SDL3 windowing, keyboard/mouse/gamepad input & OpenGL 3.3 loader
+├── glang_opengl.h          # Standalone Win32 OpenGL 3.3 backend
+├── glang_win32.h           # Standalone Win32 GDI software framebuffer backend
 ├── examples/
+│   ├── cube_demo.gl        # Interactive 3D spinning cube with WASD/mouse orbit & zoom camera
+│   ├── triangle_demo.gl    # Hardware-accelerated OpenGL 3.3 shader demo
 │   ├── sphere_tracer.gl    # CPU software raytracer
-│   └── triangle_demo.gl    # Hardware-accelerated OpenGL 3.3 shader demo
+│   └── math_test.gl        # Automated GLSL math, swizzle & matrix verification suite
 ├── .gitignore
-├── LICENSE             # CC0 1.0 Universal (Public Domain)
+├── LICENSE                 # CC0 1.0 Universal (Public Domain)
 └── README.md
 ```
 
@@ -39,7 +41,7 @@ G-Lang/
 
 ### 1. Memory Model (`stack` & `link`)
 
-G-Lang splits memory into two zones—the CPU call stack for scalar values (`int`, `float`, `vec3`) and a linear **Virtual Data Stack** (`16 MB` default) for dynamic buffers—eliminating `malloc`, `free`, and garbage collection:
+G-Lang splits memory into two zones—the CPU call stack for scalar values (`int`, `float`, `vec3`) and a linear **Virtual Data Stack** (`1 GB` virtual reservation) for dynamic buffers—eliminating `malloc`, `free`, and garbage collection:
 
 - **`stack` (Dynamic Stack Arrays & Scoped Frames):** Declares a contiguous, bounds-checked buffer on the Data Stack (`stack T arr[cap];`). Arrays grow in place at the top of the stack via `.push()`, shrink via `.pop()`, and track element count with `.len`. When any function, `{ ... }` block, `if`/`else` branch, or `while`/`for` loop exits (including early `return`, `break`, or `continue`), its stack frame resets in $O(1)$ time.
 - **`link` (Borrowed References & Sub-Slices):** Creates a non-owning reference (`link T`) or slice view (`link T[]`) into a `stack` array. You can pass whole `stack` arrays into `link T[]` parameters or slice sub-ranges (`arr[start..end]`, `arr[..end]`, `arr[start..]`) with zero copying.
@@ -72,30 +74,35 @@ int main(string[] args) {
 }
 ```
 
-
-### 2. C Interop (`extern`)
-Bind directly to C libraries without header boilerplate using `extern`:
+### 2. SDL3 Windowing & Input (`glang_sdl.h`)
+Query frame-accurate keyboard, mouse, scroll wheel, and gamepad states directly in G-Lang:
 
 ```glsl
-extern uint64 gl_win_open(string title, int width, int height);
-extern bool gl_win_poll(uint64 win);
-extern void gl_win_swap(uint64 win);
+float dt = gl_get_dt(win);
+if (gl_key_down(win, GL_KEY_W)) target.y += 2.5 * dt;
+if (gl_key_pressed(win, GL_KEY_SPACE)) paused = !paused;
+if (gl_mouse_down(win, GL_MOUSE_LEFT)) {
+    vec2 delta = gl_mouse_delta(win);
+    yaw -= delta.x * 0.008;
+}
+vec2 scroll = gl_mouse_wheel(win);
 ```
 
 ### 3. Inline `shader` Blocks
 Declare vertex and fragment shaders right alongside your host application logic. `glangc.py` reflects `uniform` declarations from your GLSL code so `prog.set(...)` calls are type-checked before compiling:
 
 ```glsl
-shader GradientTriangle {
+shader CubeShader {
     vertex {
         #version 330 core
-        layout (location = 0) in vec3 aPos;
-        layout (location = 1) in vec3 aColor;
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec3 aColor;
+        uniform mat4 uMVP;
         out vec3 vColor;
 
         void main() {
             vColor = aColor;
-            gl_Position = vec4(aPos, 1.0);
+            gl_Position = uMVP * vec4(aPos, 1.0);
         }
     }
 
@@ -103,37 +110,48 @@ shader GradientTriangle {
         #version 330 core
         in vec3 vColor;
         out vec4 FragColor;
-        uniform float uTime;
 
         void main() {
-            vec3 wave = 0.5 + 0.5 * cos(uTime * 2.5 + vColor.rgb * 6.2831);
-            FragColor = vec4(mix(vColor, wave, 0.65), 1.0);
+            FragColor = vec4(vColor, 1.0);
         }
     }
 }
 ```
-
 ---
 
-## Setup & Installation (Windows 11)
+## Setup & Installation
 
 ### Prerequisites
 1. **Python 3.10+** (to run `glangc.py`)
 2. **C99 Compiler** in your system `PATH` (**GCC** via MinGW-w64, **Clang**, or **MSVC**)
-3. **SDL3 Development Libraries** (MinGW build)
+3. **SDL3 Development Libraries**
 
-### Setting Up SDL3
+### Setting Up SDL3 (Windows 11)
 1. Download the latest **`SDL3-devel-3.x.x-mingw.tar.gz`** archive from the [official SDL3 Releases page](https://github.com).
 2. Extract the archive and copy the contents of `x86_64-w64-mingw32/` into your repository root as follows:
    * Copy `include/` → `G-Lang/sdl3/include/`
    * Copy `lib/` → `G-Lang/sdl3/lib/`
    * Copy `bin/SDL3.dll` → `G-Lang/SDL3.dll` (next to `glangc.py`)
 
+### Setting Up SDL3 (macOS & Linux)
+* **macOS (Homebrew):** `brew install sdl3`
+* **Linux:** Install your distro's `libsdl3-dev` / `sdl3-devel` package (auto-detected via `pkg-config`).
+
 ---
 
 ## Building & Running Examples
 
-Run `glangc.py` from the root `G-Lang/` directory to transpile a `.gl` file to C99 and compile it into a native executable:
+`glangc.py` automatically detects Windows, macOS, and Linux, and supports `--web` (Emscripten) and `--c-only` flags:
+
+```powershell
+python glangc.py <source.gl> [--web] [--c-only]
+```
+
+### Interactive 3D Spinning Cube (`SDL3` + `OpenGL 3.3`)
+```powershell
+python glangc.py examples\cube_demo.gl
+.\examples\cube_demo.exe
+```
 
 ### Hardware-Accelerated OpenGL Triangle (`SDL3`)
 ```powershell
@@ -146,14 +164,22 @@ python glangc.py examples\sphere_tracer.gl
 .\examples\sphere_tracer.exe
 ```
 
+### GLSL Math & Operator Parity Test Suite
+```powershell
+python glangc.py examples\math_test.gl
+.\examples\math_test.exe
+```
+
 ---
 
 ## Roadmap
 
 - [x] Dynamic stack arrays, range sub-slicing, scoped frame reclaiming, and compile-time `link` safety checks
-- [x] Standard GLSL math header (`glang_math.h`) with scalar, vector, and `mat4` functions
-- [ ] SDL3 keyboard, mouse, and touch input bindings
-- [ ] Cross-platform build scripts for macOS, Linux, Web (Emscripten), and iOS (Metal)
+- [x] Full GLSL math & operator parity (`glang_math.h` + `glangc.py`) with `vec`/`ivec`/`uvec`/`bvec`, `mat2`/`mat3`/`mat4`, swizzles, and scalar-left/right operators
+- [x] SDL3 keyboard, mouse, wheel, and gamepad input bindings (`glang_sdl.h`)
+- [x] Cross-platform build driver in `glangc.py` for Windows, macOS, Linux, and Web (`--web` via Emscripten)
+- [ ] Custom `stack` vertex/index buffer mesh & texture upload helpers (`glang_sdl.h`)
+- [ ] SDL3 audio stream & sound effect playback helpers
 
 ---
 
