@@ -1269,84 +1269,198 @@ class C99CodeGen:
 							return f"{setter}({obj_name}, {arg_codes[0]}, &({val_code}))"
 						return f"{setter}({obj_name}, {arg_codes[0]}, {val_code})"
 
-			if fn in ("float", "int", "uint"):
+			if fn in ("float", "int", "uint", "bool"):
 				expr.inferred_type = fn
 				return f"({TYPE_MAP[fn]})({arg_codes[0]})"
 
-			if fn == "vec2":
-				expr.inferred_type = "vec2"
+			# Vector constructors: vec2..4, ivec2..4, uvec2..4, bvec2..4
+			if fn in VEC_SCALAR_TYPE:
+				expr.inferred_type = fn
 				if len(arg_codes) == 1:
-					return f"vec2_splat({arg_codes[0]})"
-				return f"vec2_make({', '.join(arg_codes)})"
-			if fn == "vec3":
-				expr.inferred_type = "vec3"
-				if len(arg_codes) == 1:
-					return f"vec3_splat({arg_codes[0]})"
-				if len(arg_codes) == 2 and arg_types[0] == "vec2":
-					return f"vec3_from_v2({arg_codes[0]}, {arg_codes[1]})"
-				return f"vec3_make({', '.join(arg_codes)})"
-			if fn == "uvec3":
-				expr.inferred_type = "uvec3"
-				return f"uvec3_from_v3({arg_codes[0]})"
+					if arg_types[0] == fn:
+						return arg_codes[0]
+					if fn == "uvec3" and arg_types[0] == "vec3":
+						return f"uvec3_from_v3({arg_codes[0]})"
+					return f"{fn}_splat({arg_codes[0]})"
+				if fn == "vec3" and len(arg_codes) == 2:
+					if arg_types[0] == "vec2":
+						return f"vec3_from_v2({arg_codes[0]}, {arg_codes[1]})"
+					if arg_types[1] == "vec2":
+						return f"vec3_from_f_v2({arg_codes[0]}, {arg_codes[1]})"
+				if fn == "vec4" and len(arg_codes) == 2:
+					if arg_types[0] == "vec3":
+						return f"vec4_from_v3({arg_codes[0]}, {arg_codes[1]})"
+					if arg_types[1] == "vec3":
+						return f"vec4_from_f_v3({arg_codes[0]}, {arg_codes[1]})"
+					if arg_types[0] == "vec2" and arg_types[1] == "vec2":
+						return f"vec4_from_v2_v2({arg_codes[0]}, {arg_codes[1]})"
+				if fn == "vec4" and len(arg_codes) == 3 and arg_types[0] == "vec2":
+					return f"vec4_from_v2_f_f({arg_codes[0]}, {arg_codes[1]}, {arg_codes[2]})"
+				if fn == "ivec3" and len(arg_codes) == 2 and arg_types[0] == "ivec2":
+					return f"ivec3_from_iv2({arg_codes[0]}, {arg_codes[1]})"
+				if fn == "ivec4" and len(arg_codes) == 2 and arg_types[0] == "ivec3":
+					return f"ivec4_from_iv3({arg_codes[0]}, {arg_codes[1]})"
+				if fn == "uvec3" and len(arg_codes) == 2 and arg_types[0] == "uvec2":
+					return f"uvec3_from_uv2({arg_codes[0]}, {arg_codes[1]})"
+				if fn == "uvec4" and len(arg_codes) == 2 and arg_types[0] == "uvec3":
+					return f"uvec4_from_uv3({arg_codes[0]}, {arg_codes[1]})"
+				return f"{fn}_new({', '.join(arg_codes)})"
 
+			# Matrix constructors: mat2, mat3, mat4
+			if fn in ("mat2", "mat3", "mat4"):
+				expr.inferred_type = fn
+				if len(arg_codes) == 0:
+					return f"{fn}_identity()"
+				if len(arg_codes) == 1:
+					if arg_types[0] == fn:
+						return arg_codes[0]
+					if fn == "mat3" and arg_types[0] == "mat4":
+						return f"mat3_from_mat4({arg_codes[0]})"
+					if fn == "mat4" and arg_types[0] == "mat3":
+						return f"mat4_from_mat3({arg_codes[0]})"
+					return f"{fn}_diag({arg_codes[0]})"
+				dim = int(fn[3])
+				if len(arg_codes) == dim:
+					return f"{fn}_cols({', '.join(arg_codes)})"
+				return f"(({fn}){{{{ {', '.join(arg_codes)} }}}})"
+				
+			vec_sfx = {
+				"float": "_f", "int": "_i",
+				"vec2": "_v2", "vec3": "_v3", "vec4": "_v4",
+				"ivec2": "_iv2", "ivec3": "_iv3", "ivec4": "_iv4",
+				"uvec2": "_uv2", "uvec3": "_uv3", "uvec4": "_uv4",
+				"bvec2": "_bv2", "bvec3": "_bv3", "bvec4": "_bv4",
+			}
+
+			# Unary GLSL math functions (scalar + vec2..4)
+			unary_fns = (
+				"radians", "degrees", "abs", "sign", "floor", "ceil", "round",
+				"trunc", "fract", "sqrt", "inversesqrt", "exp", "exp2",
+				"log", "log2", "sin", "cos", "tan", "asin", "acos"
+			)
+			if fn in unary_fns:
+				t0 = arg_types[0]
+				expr.inferred_type = t0
+				if fn in ("radians", "degrees") and t0 == "float":
+					return f"gl_{fn}({arg_codes[0]})"
+				return f"gl_{fn}{vec_sfx[t0]}({arg_codes[0]})"
+
+			if fn == "atan":
+				t0 = arg_types[0]
+				expr.inferred_type = t0
+				if len(arg_codes) == 2:
+					return f"gl_atan2{vec_sfx[t0]}({arg_codes[0]}, {arg_codes[1]})"
+				return f"gl_atan{vec_sfx[t0]}({arg_codes[0]})"
+
+			if fn == "pow":
+				t0 = arg_types[0]
+				expr.inferred_type = t0
+				return f"gl_pow{vec_sfx[t0]}({arg_codes[0]}, {arg_codes[1]})"
+
+			if fn == "mod":
+				t0, t1 = arg_types[0], arg_types[1]
+				expr.inferred_type = t0
+				if t0 != "float" and t1 == "float":
+					return f"gl_mod{vec_sfx[t0]}_f({arg_codes[0]}, {arg_codes[1]})"
+				return f"gl_mod{vec_sfx[t0]}({arg_codes[0]}, {arg_codes[1]})"
+
+			if fn in ("min", "max"):
+				t0, t1 = arg_types[0], arg_types[1]
+				expr.inferred_type = t0
+				if t0 in ("vec2", "vec3", "vec4") and t1 == "float":
+					return f"gl_{fn}{vec_sfx[t0]}_f({arg_codes[0]}, {arg_codes[1]})"
+				return f"gl_{fn}{vec_sfx[t0]}({arg_codes[0]}, {arg_codes[1]})"
+
+			if fn == "clamp":
+				t0, t1 = arg_types[0], arg_types[1]
+				expr.inferred_type = t0
+				if t0 in ("vec2", "vec3", "vec4") and t1 == t0:
+					return f"gl_clamp{vec_sfx[t0]}_v({', '.join(arg_codes)})"
+				return f"gl_clamp{vec_sfx[t0]}({', '.join(arg_codes)})"
+
+			if fn == "mix":
+				t0, t2 = arg_types[0], arg_types[2]
+				expr.inferred_type = t0
+				if t0 in ("vec2", "vec3", "vec4") and t2 == t0:
+					return f"gl_mix{vec_sfx[t0]}_v({', '.join(arg_codes)})"
+				return f"gl_mix{vec_sfx[t0]}({', '.join(arg_codes)})"
+
+			if fn == "step":
+				t0, t1 = arg_types[0], arg_types[1]
+				expr.inferred_type = t1
+				if t0 == "float" and t1 in ("vec2", "vec3", "vec4"):
+					return f"gl_step_f{vec_sfx[t1]}({arg_codes[0]}, {arg_codes[1]})"
+				return f"gl_step{vec_sfx[t1]}({arg_codes[0]}, {arg_codes[1]})"
+
+			if fn == "smoothstep":
+				t0, t2 = arg_types[0], arg_types[2]
+				expr.inferred_type = t2
+				if t0 == "float" and t2 in ("vec2", "vec3", "vec4"):
+					return f"gl_smoothstep_f{vec_sfx[t2]}({', '.join(arg_codes)})"
+				return f"gl_smoothstep{vec_sfx[t2]}({', '.join(arg_codes)})"
+
+			# Geometric vector functions
 			if fn == "dot":
 				expr.inferred_type = "float"
-				return f"gl_dot_v3({arg_codes[0]}, {arg_codes[1]})"
-			if fn == "normalize":
-				expr.inferred_type = "vec3"
-				return f"gl_normalize_v3({arg_codes[0]})"
-			if fn == "clamp":
-				expr.inferred_type = arg_types[0]
-				helper = "gl_clamp_v3" if arg_types[0] == "vec3" else "gl_clamp_f"
-				return f"{helper}({', '.join(arg_codes)})"
-			if fn == "vec4":
-				expr.inferred_type = "vec4"
-				if len(arg_codes) == 1:
-					return f"vec4_splat({arg_codes[0]})"
-				if len(arg_codes) == 2 and arg_types[0] == "vec3":
-					return f"vec4_from_v3({arg_codes[0]}, {arg_codes[1]})"
-				return f"vec4_make({', '.join(arg_codes)})"
-
-			if fn in ("radians", "degrees", "fract", "sign"):
-				expr.inferred_type = "float"
-				suffix = "" if fn in ("radians", "degrees") else "_f"
-				return f"gl_{fn}{suffix}({arg_codes[0]})"
-			if fn == "step":
-				expr.inferred_type = "float"
-				return f"gl_step_f({arg_codes[0]}, {arg_codes[1]})"
-			if fn == "smoothstep":
-				expr.inferred_type = "float"
-				return f"gl_smoothstep_f({', '.join(arg_codes)})"
-			if fn in ("min", "max"):
-				expr.inferred_type = arg_types[0]
-				suffix = "_v3" if arg_types[0] == "vec3" else "_f"
-				return f"gl_{fn}{suffix}({arg_codes[0]}, {arg_codes[1]})"
-			if fn == "mix":
-				expr.inferred_type = arg_types[0]
-				suffix = {"vec2": "_v2", "vec3": "_v3", "vec4": "_v4"}.get(arg_types[0], "_f")
-				return f"gl_mix{suffix}({', '.join(arg_codes)})"
+				return f"gl_dot{vec_sfx[arg_types[0]]}({arg_codes[0]}, {arg_codes[1]})"
 			if fn == "cross":
 				expr.inferred_type = "vec3"
 				return f"gl_cross_v3({arg_codes[0]}, {arg_codes[1]})"
 			if fn == "length":
 				expr.inferred_type = "float"
-				return f"gl_length_v3({arg_codes[0]})" if arg_types[0] == "vec3" else f"vec2_length({arg_codes[0]})"
+				return f"gl_length{vec_sfx[arg_types[0]]}({arg_codes[0]})"
 			if fn == "distance":
 				expr.inferred_type = "float"
-				return f"gl_distance_v3({arg_codes[0]}, {arg_codes[1]})" if arg_types[0] == "vec3" else f"gl_distance_v2({arg_codes[0]}, {arg_codes[1]})"
+				return f"gl_distance{vec_sfx[arg_types[0]]}({arg_codes[0]}, {arg_codes[1]})"
+			if fn == "normalize":
+				expr.inferred_type = arg_types[0]
+				return f"gl_normalize{vec_sfx[arg_types[0]]}({arg_codes[0]})"
+			if fn == "faceforward":
+				expr.inferred_type = arg_types[0]
+				return f"gl_faceforward{vec_sfx[arg_types[0]]}({', '.join(arg_codes)})"
 			if fn == "reflect":
 				expr.inferred_type = arg_types[0]
-				return f"gl_reflect_v3({arg_codes[0]}, {arg_codes[1]})" if arg_types[0] == "vec3" else f"gl_reflect_v2({arg_codes[0]}, {arg_codes[1]})"
+				return f"gl_reflect{vec_sfx[arg_types[0]]}({arg_codes[0]}, {arg_codes[1]})"
 			if fn == "refract":
-				expr.inferred_type = "vec3"
-				return f"gl_refract_v3({', '.join(arg_codes)})"
+				expr.inferred_type = arg_types[0]
+				return f"gl_refract{vec_sfx[arg_types[0]]}({', '.join(arg_codes)})"
 
+			# Boolean & relational vector functions
+			if fn in ("all", "any"):
+				expr.inferred_type = "bool"
+				return f"gl_{fn}{vec_sfx[arg_types[0]]}({arg_codes[0]})"
+			if fn == "not":
+				expr.inferred_type = arg_types[0]
+				return f"gl_not{vec_sfx[arg_types[0]]}({arg_codes[0]})"
+			if fn in ("lessThan", "lessThanEqual", "greaterThan", "greaterThanEqual", "equal", "notEqual"):
+				dim = arg_types[0][-1]
+				expr.inferred_type = f"bvec{dim}"
+				return f"gl_{fn}{vec_sfx[arg_types[0]]}({arg_codes[0]}, {arg_codes[1]})"
+
+			# Matrix transforms & linear algebra
 			if fn in ("translate", "rotate", "scale", "perspective", "ortho", "lookAt"):
 				expr.inferred_type = "mat4"
 				return f"mat4_{fn}({', '.join(arg_codes)})"
 			if fn in ("transpose", "inverse"):
-				expr.inferred_type = "mat4"
-				return f"mat4_{fn}(&({arg_codes[0]}))"
+				mt = arg_types[0]
+				expr.inferred_type = mt
+				arg_ref = f"&({arg_codes[0]})" if mt == "mat4" else arg_codes[0]
+				return f"{mt}_{fn}({arg_ref})"
+			if fn == "determinant":
+				mt = arg_types[0]
+				expr.inferred_type = "float"
+				arg_ref = f"&({arg_codes[0]})" if mt == "mat4" else arg_codes[0]
+				return f"{mt}_determinant({arg_ref})"
+			if fn == "matrixCompMult":
+				mt = arg_types[0]
+				expr.inferred_type = mt
+				return f"{mt}_matrixCompMult({arg_codes[0]}, {arg_codes[1]})"
+			if fn == "outerProduct":
+				dim_c, dim_r = arg_types[0][-1], arg_types[1][-1]
+				mt = f"mat{dim_c}"
+				expr.inferred_type = mt
+				return f"{mt}_outerProduct({arg_codes[0]}, {arg_codes[1]})"
+
 
 			if fn in self.structs:
 				expr.inferred_type = fn
@@ -1376,7 +1490,7 @@ class C99CodeGen:
 									lowered_args.append(
 										f"(gl_slice_{p.ptype.base}){{ {raw_name}, _{raw_name}_len }}"
 									)
-						elif p.qual in ("out", "inout") or p.ptype.base == "mat4":
+						elif p.qual in ("out", "inout") or p.ptype.base in ("mat2", "mat3", "mat4"):
 							lowered_args.append(f"&({ac})")
 						else:
 							lowered_args.append(ac)
