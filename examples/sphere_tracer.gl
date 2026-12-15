@@ -45,6 +45,7 @@ int main(string[] args)
 	// Allocate the framebuffer on the Data Stack instead of malloc()
 	// Automatically zero-initialized (all black) and freed when main() exits
 	stack uint[width * height] framebuffer;
+	framebuffer.resize(width * height);
 
 	// Set up our scene on the normal call stack
 	Sphere target = Sphere(vec3(0, 0, -3), 1.0);
