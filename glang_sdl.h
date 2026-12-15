@@ -441,4 +441,42 @@ static inline void gl_draw_demo_triangle(void) {
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
+static inline void gl_draw_demo_cube(void) {
+    static GLuint vao = 0;
+    if (vao == 0) {
+        float v[] = {
+            /* Front (+Z, Red-Orange) */
+            -0.5f,-0.5f, 0.5f, 1.0f,0.3f,0.2f,  0.5f,-0.5f, 0.5f, 1.0f,0.3f,0.2f,  0.5f, 0.5f, 0.5f, 1.0f,0.5f,0.2f,
+             0.5f, 0.5f, 0.5f, 1.0f,0.5f,0.2f, -0.5f, 0.5f, 0.5f, 1.0f,0.5f,0.2f, -0.5f,-0.5f, 0.5f, 1.0f,0.3f,0.2f,
+            /* Back (-Z, Cyan-Blue) */
+            -0.5f,-0.5f,-0.5f, 0.2f,0.6f,1.0f, -0.5f, 0.5f,-0.5f, 0.2f,0.8f,1.0f,  0.5f, 0.5f,-0.5f, 0.2f,0.8f,1.0f,
+             0.5f, 0.5f,-0.5f, 0.2f,0.8f,1.0f,  0.5f,-0.5f,-0.5f, 0.2f,0.6f,1.0f, -0.5f,-0.5f,-0.5f, 0.2f,0.6f,1.0f,
+            /* Left (-X, Emerald) */
+            -0.5f, 0.5f, 0.5f, 0.2f,0.9f,0.5f, -0.5f, 0.5f,-0.5f, 0.2f,0.9f,0.5f, -0.5f,-0.5f,-0.5f, 0.1f,0.6f,0.3f,
+            -0.5f,-0.5f,-0.5f, 0.1f,0.6f,0.3f, -0.5f,-0.5f, 0.5f, 0.1f,0.6f,0.3f, -0.5f, 0.5f, 0.5f, 0.2f,0.9f,0.5f,
+            /* Right (+X, Gold) */
+             0.5f, 0.5f, 0.5f, 1.0f,0.85f,0.2f, 0.5f,-0.5f,-0.5f, 0.8f,0.6f,0.1f,  0.5f, 0.5f,-0.5f, 1.0f,0.85f,0.2f,
+             0.5f,-0.5f,-0.5f, 0.8f,0.6f,0.1f, 0.5f, 0.5f, 0.5f, 1.0f,0.85f,0.2f,  0.5f,-0.5f, 0.5f, 0.8f,0.6f,0.1f,
+            /* Top (+Y, Violet) */
+            -0.5f, 0.5f,-0.5f, 0.8f,0.4f,1.0f, -0.5f, 0.5f, 0.5f, 0.8f,0.4f,1.0f,  0.5f, 0.5f, 0.5f, 0.8f,0.4f,1.0f,
+             0.5f, 0.5f, 0.5f, 0.8f,0.4f,1.0f,  0.5f, 0.5f,-0.5f, 0.8f,0.4f,1.0f, -0.5f, 0.5f,-0.5f, 0.8f,0.4f,1.0f,
+            /* Bottom (-Y, Slate) */
+            -0.5f,-0.5f,-0.5f, 0.35f,0.35f,0.45f, 0.5f,-0.5f,-0.5f, 0.35f,0.35f,0.45f, 0.5f,-0.5f, 0.5f, 0.35f,0.35f,0.45f,
+             0.5f,-0.5f, 0.5f, 0.35f,0.35f,0.45f,-0.5f,-0.5f, 0.5f, 0.35f,0.35f,0.45f,-0.5f,-0.5f,-0.5f, 0.35f,0.35f,0.45f
+        };
+        GLuint vbo;
+        glGenVertexArrays(1, &vao);
+        glGenBuffers(1, &vbo);
+        glBindVertexArray(vao);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, GL_STATIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+    }
+    glBindVertexArray(vao);
+    glDrawArrays(GL_TRIANGLES, 0, 36);
+}
+
 #endif // GLANG_SDL_H
