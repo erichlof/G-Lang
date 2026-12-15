@@ -1112,6 +1112,15 @@ class C99CodeGen:
 				expr.inferred_type = col_t
 				return f"{ot}_get_col({obj_code}, {idx_code})"
 
+			if ot in VEC_SCALAR_TYPE:
+				st = VEC_SCALAR_TYPE[ot]
+				ct = TYPE_MAP[st]
+				expr.inferred_type = st
+				if isinstance(expr.index, Literal) and expr.index.val in ("0", "1", "2", "3"):
+					comp = ("x", "y", "z", "w")[int(expr.index.val)]
+					return f"{obj_code}.{comp}"
+				return f"(({ct}[4]){{ {obj_code}.x, {obj_code}.y, 0, 0 }})[{idx_code}]"
+
 			elem_t = ot[:-2] if ot.endswith("[]") else ot
 			expr.inferred_type = elem_t
 
@@ -1162,34 +1171,8 @@ class C99CodeGen:
 								f"to outer-scope link '{lhs_name}'."
 							)
 						self.link_borrows[lhs_depth][lhs_name] = rhs_root
-
-			# 2. Swizzle write-backs: e.g. v.xy = vec2(1.0, 2.0) or v.rgb += color
-			if expr.op in ("=", "+=", "-=", "*=", "/=") and isinstance(expr.left, MemberExpr):
-				base_code = self.emit_expr(expr.left.obj)
-				ot = expr.left.obj.inferred_type
-				if ot in VEC_SCALAR_TYPE and len(expr.left.member) > 1:
-					mapped = "".join(SWIZZLE_MAP.get(ch, ch) for ch in expr.left.member)
-					if len(set(mapped)) != len(mapped):
-						raise SyntaxError(f"Duplicate swizzle component in l-value '.{expr.left.member}'")
-					r_code = self.emit_expr(expr.right)
-					rt = expr.right.inferred_type
-					st = VEC_SCALAR_TYPE[ot]
-					expr.inferred_type = rt
-					base_op = expr.op[:-1] if expr.op != "=" else "="
-					if len(mapped) == 1:
-						return f"({base_code}.{mapped} {expr.op} {r_code})"
-					tmp_t = TYPE_MAP.get(rt, rt)
-					assigns = []
-					for i, ch in enumerate(mapped):
-						comp = "xyzw"[i]
-						rhs_part = f"_sw.{comp}" if rt in VEC_SCALAR_TYPE else "_sw"
-						if base_op == "=":
-							assigns.append(f"{base_code}.{ch} = {rhs_part};")
-						else:
-							assigns.append(f"{base_code}.{ch} {expr.op} {rhs_part};")
-					return f"({{ {tmp_t} _sw = {r_code}; {' '.join(assigns)} _sw; }})"
-					
-			# 2B. Matrix element / column-swizzle write-backs: m[col][row] = val or m[col].xy += vec2(...)
+			
+			# 2A. Matrix element / column-swizzle write-backs: m[col][row] = val or m[col].xy += vec2(...)
 			if expr.op in ("=", "+=", "-=", "*=", "/=") and isinstance(expr.left, (IndexExpr, MemberExpr)):
 				inner_idx = expr.left.obj
 				if isinstance(inner_idx, IndexExpr):
@@ -1224,7 +1207,33 @@ class C99CodeGen:
 								else:
 									assigns.append(f"{elem_lval} {expr.op} {rhs_part};")
 							return f"({{ int32_t _col = ({col_code}); {tmp_t} _sw = {r_code}; {' '.join(assigns)} _sw; }})"
-
+							
+			# 2B. Swizzle write-backs: e.g. v.xy = vec2(1.0, 2.0) or v.rgb += color
+			if expr.op in ("=", "+=", "-=", "*=", "/=") and isinstance(expr.left, MemberExpr):
+				base_code = self.emit_expr(expr.left.obj)
+				ot = expr.left.obj.inferred_type
+				if ot in VEC_SCALAR_TYPE and len(expr.left.member) > 1:
+					mapped = "".join(SWIZZLE_MAP.get(ch, ch) for ch in expr.left.member)
+					if len(set(mapped)) != len(mapped):
+						raise SyntaxError(f"Duplicate swizzle component in l-value '.{expr.left.member}'")
+					r_code = self.emit_expr(expr.right)
+					rt = expr.right.inferred_type
+					st = VEC_SCALAR_TYPE[ot]
+					expr.inferred_type = rt
+					base_op = expr.op[:-1] if expr.op != "=" else "="
+					if len(mapped) == 1:
+						return f"({base_code}.{mapped} {expr.op} {r_code})"
+					tmp_t = TYPE_MAP.get(rt, rt)
+					assigns = []
+					for i, ch in enumerate(mapped):
+						comp = "xyzw"[i]
+						rhs_part = f"_sw.{comp}" if rt in VEC_SCALAR_TYPE else "_sw"
+						if base_op == "=":
+							assigns.append(f"{base_code}.{ch} = {rhs_part};")
+						else:
+							assigns.append(f"{base_code}.{ch} {expr.op} {rhs_part};")
+					return f"({{ {tmp_t} _sw = {r_code}; {' '.join(assigns)} _sw; }})"
+					
 			# 3. Matrix column write-backs: e.g. m[0] = vec4(...) or m[1] += col
 			if expr.op in ("=", "+=", "-=", "*=", "/=") and isinstance(expr.left, IndexExpr):
 				mat_code = self.emit_expr(expr.left.obj)
@@ -1529,8 +1538,11 @@ class C99CodeGen:
 									lowered_args.append(
 										f"(gl_slice_{p.ptype.base}){{ {raw_name}, _{raw_name}_len }}"
 									)
-						elif p.qual in ("out", "inout") or p.ptype.base in ("mat2", "mat3", "mat4"):
+						elif p.qual in ("out", "inout"):
 							lowered_args.append(f"&({ac})")
+						elif p.ptype.base in ("mat2", "mat3", "mat4"):
+							ct = TYPE_MAP[p.ptype.base]
+							lowered_args.append(f"(&(({ct}[1]){{ {ac} }}[0]))")
 						else:
 							lowered_args.append(ac)
 					else:
