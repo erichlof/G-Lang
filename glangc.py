@@ -1115,11 +1115,14 @@ class C99CodeGen:
 			if ot in VEC_SCALAR_TYPE:
 				st = VEC_SCALAR_TYPE[ot]
 				ct = TYPE_MAP[st]
+				dim = int(ot[-1])
 				expr.inferred_type = st
 				if isinstance(expr.index, Literal) and expr.index.val in ("0", "1", "2", "3"):
 					comp = ("x", "y", "z", "w")[int(expr.index.val)]
 					return f"{obj_code}.{comp}"
-				return f"(({ct}[4]){{ {obj_code}.x, {obj_code}.y, 0, 0 }})[{idx_code}]"
+				z_val = f"{obj_code}.z" if dim >= 3 else "0"
+				w_val = f"{obj_code}.w" if dim >= 4 else "0"
+				return f"(({ct}[4]){{ {obj_code}.x, {obj_code}.y, {z_val}, {w_val} }})[{idx_code}]"
 
 			elem_t = ot[:-2] if ot.endswith("[]") else ot
 			expr.inferred_type = elem_t
