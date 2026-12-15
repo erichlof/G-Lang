@@ -1059,6 +1059,9 @@ class C99CodeGen:
 			return expr.val
 
 		if isinstance(expr, Ident):
+			if expr.name.startswith(("GL_KEY_", "GL_MOUSE_")):
+				expr.inferred_type = "int"
+				return expr.name
 			vtype, storage = self.lookup_var(expr.name)
 			expr.inferred_type = vtype
 			if expr.name in self.ref_params or (storage == "link" and not vtype.endswith("[]")):
