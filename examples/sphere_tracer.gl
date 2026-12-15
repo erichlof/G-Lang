@@ -4,7 +4,7 @@ extern int win_update(uint64 window, link uint[] buffer);
 extern bool win_wait_sync(uint64 window);
 
 // 2. Standard GLSL-style structs (copied by value on the call stack)
-struct Ray 
+struct Ray
 {
 	vec3 origin;
 	vec3 dir;
