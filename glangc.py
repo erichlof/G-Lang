@@ -1079,6 +1079,7 @@ class C99CodeGen:
 
 					
 		if isinstance(expr, BinaryOp):
+			# 1. Link escape check on assignment
 			if expr.op == "=" and isinstance(expr.left, Ident):
 				lhs_name = expr.left.name
 				lhs_type, lhs_storage = self.lookup_var(lhs_name)
@@ -1094,48 +1095,69 @@ class C99CodeGen:
 							)
 						self.link_borrows[lhs_depth][lhs_name] = rhs_root
 
-		if isinstance(expr, BinaryOp):
+			# 2. Swizzle write-backs: e.g. v.xy = vec2(1.0, 2.0) or v.rgb += color
+			if expr.op in ("=", "+=", "-=", "*=", "/=") and isinstance(expr.left, MemberExpr):
+				base_code = self.emit_expr(expr.left.obj)
+				ot = expr.left.obj.inferred_type
+				if ot in VEC_SCALAR_TYPE and len(expr.left.member) > 1:
+					mapped = "".join(SWIZZLE_MAP.get(ch, ch) for ch in expr.left.member)
+					if len(set(mapped)) != len(mapped):
+						raise SyntaxError(f"Duplicate swizzle component in l-value '.{expr.left.member}'")
+					r_code = self.emit_expr(expr.right)
+					rt = expr.right.inferred_type
+					st = VEC_SCALAR_TYPE[ot]
+					expr.inferred_type = rt
+					base_op = expr.op[:-1] if expr.op != "=" else "="
+					if len(mapped) == 1:
+						return f"({base_code}.{mapped} {expr.op} {r_code})"
+					tmp_t = TYPE_MAP.get(rt, rt)
+					assigns = []
+					for i, ch in enumerate(mapped):
+						comp = "xyzw"[i]
+						rhs_part = f"_sw.{comp}" if rt in VEC_SCALAR_TYPE else "_sw"
+						if base_op == "=":
+							assigns.append(f"{base_code}.{ch} = {rhs_part};")
+						else:
+							assigns.append(f"{base_code}.{ch} {expr.op} {rhs_part};")
+					return f"({{ {tmp_t} _sw = {r_code}; {' '.join(assigns)} _sw; }})"
+
+			# 3. Matrix column write-backs: e.g. m[0] = vec4(...) or m[1] += col
+			if expr.op in ("=", "+=", "-=", "*=", "/=") and isinstance(expr.left, IndexExpr):
+				mat_code = self.emit_expr(expr.left.obj)
+				ot = expr.left.obj.inferred_type
+				if ot in ("mat2", "mat3", "mat4"):
+					idx_code = self.emit_expr(expr.left.index)
+					r_code = self.emit_expr(expr.right)
+					col_t = {"mat2": "vec2", "mat3": "vec3", "mat4": "vec4"}[ot]
+					expr.inferred_type = col_t
+					if expr.op == "=":
+						return f"({{ {col_t} _c = {r_code}; {ot}_set_col(&({mat_code}), {idx_code}, _c); _c; }})"
+					op_fn = {"+=": "add", "-=": "sub", "*=": "mul_v", "/=": "div_v"}[expr.op]
+					return (
+						f"({{ {col_t} _c = {col_t}_{op_fn}({ot}_get_col({mat_code}, {idx_code}), {r_code}); "
+						f"{ot}_set_col(&({mat_code}), {idx_code}, _c); _c; }})"
+					)
+
+			# 4. General binary expressions (including compound +=, -=, *=, /=)
+			is_compound = expr.op in ("+=", "-=", "*=", "/=")
+			op = expr.op[:-1] if is_compound else expr.op
 			l_code = self.emit_expr(expr.left)
 			r_code = self.emit_expr(expr.right)
 			lt, rt = expr.left.inferred_type, expr.right.inferred_type
 
-			if lt == "vec3" and rt == "vec3":
-				expr.inferred_type = "vec3"
-				ops = {"+": "vec3_add", "-": "vec3_sub", "*": "vec3_mul"}
-				if expr.op in ops:
-					return f"{ops[expr.op]}({l_code}, {r_code})"
-			if lt == "vec3" and rt == "float" and expr.op == "*":
-				expr.inferred_type = "vec3"
-				return f"vec3_mul_f({l_code}, {r_code})"
-			if lt == "vec2" and rt == "float":
-				expr.inferred_type = "vec2"
-				if expr.op == "*":
-					return f"vec2_mul_f({l_code}, {r_code})"
-				if expr.op == "-":
-					return f"vec2_sub_f({l_code}, {r_code})"
-			if lt == "vec2" and rt == "vec2" and expr.op == "-":
-				expr.inferred_type = "vec2"
-				return f"vec2_sub({l_code}, {r_code})"
-			if lt == "vec4" and rt == "vec4":
-				expr.inferred_type = "vec4"
-				ops = {"+": "vec4_add", "-": "vec4_sub"}
-				if expr.op in ops:
-					return f"{ops[expr.op]}({l_code}, {r_code})"
-			if lt == "vec4" and rt == "float" and expr.op == "*":
-				expr.inferred_type = "vec4"
-				return f"vec4_mul_f({l_code}, {r_code})"
-			if lt == "mat4" and rt == "mat4" and expr.op == "*":
-				expr.inferred_type = "mat4"
-				return f"mat4_mul({l_code}, {r_code})"
-			if lt == "mat4" and rt == "vec4" and expr.op == "*":
-				expr.inferred_type = "vec4"
-				return f"mat4_mul_v4(&({l_code}), {r_code})"
+			res_code = self.emit_vec_mat_binop(op, l_code, r_code, lt, rt)
+			if res_code is not None:
+				expr.inferred_type = self.infer_binop_type(op, lt, rt)
+				if is_compound:
+					return f"({l_code} = {res_code})"
+				return res_code
 
 			if expr.op in ("==", "!=", "<", ">", "<=", ">=", "&&", "||"):
 				expr.inferred_type = "bool"
 			else:
 				expr.inferred_type = lt
 			return f"({l_code} {expr.op} {r_code})"
+
 
 		if isinstance(expr, CallExpr):
 			fn = expr.callee
