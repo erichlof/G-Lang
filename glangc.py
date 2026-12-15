@@ -1185,6 +1185,42 @@ class C99CodeGen:
 						else:
 							assigns.append(f"{base_code}.{ch} {expr.op} {rhs_part};")
 					return f"({{ {tmp_t} _sw = {r_code}; {' '.join(assigns)} _sw; }})"
+					
+			# 2B. Matrix element / column-swizzle write-backs: m[col][row] = val or m[col].xy += vec2(...)
+			if expr.op in ("=", "+=", "-=", "*=", "/=") and isinstance(expr.left, (IndexExpr, MemberExpr)):
+				inner_idx = expr.left.obj
+				if isinstance(inner_idx, IndexExpr):
+					mat_code = self.emit_expr(inner_idx.obj)
+					ot = inner_idx.obj.inferred_type
+					if ot in ("mat2", "mat3", "mat4"):
+						dim = int(ot[3])
+						col_code = self.emit_expr(inner_idx.index)
+						r_code = self.emit_expr(expr.right)
+						rt = expr.right.inferred_type
+						expr.inferred_type = rt
+						if isinstance(expr.left, IndexExpr):
+							row_code = self.emit_expr(expr.left.index)
+							return f"(({mat_code}).m[({col_code}) * {dim} + ({row_code})] {expr.op} {r_code})"
+						if isinstance(expr.left, MemberExpr):
+							mapped = "".join(SWIZZLE_MAP.get(ch, ch) for ch in expr.left.member)
+							if len(set(mapped)) != len(mapped):
+								raise SyntaxError(f"Duplicate swizzle component in l-value '.{expr.left.member}'")
+							comp_idx = {"x": 0, "y": 1, "z": 2, "w": 3}
+							if len(mapped) == 1:
+								r_off = comp_idx[mapped[0]]
+								return f"(({mat_code}).m[({col_code}) * {dim} + {r_off}] {expr.op} {r_code})"
+							tmp_t = TYPE_MAP.get(rt, rt)
+							base_op = expr.op[:-1] if expr.op != "=" else "="
+							assigns = []
+							for i, ch in enumerate(mapped):
+								r_off = comp_idx[ch]
+								rhs_part = f"_sw.{'xyzw'[i]}" if rt in VEC_SCALAR_TYPE else "_sw"
+								elem_lval = f"({mat_code}).m[_col * {dim} + {r_off}]"
+								if base_op == "=":
+									assigns.append(f"{elem_lval} = {rhs_part};")
+								else:
+									assigns.append(f"{elem_lval} {expr.op} {rhs_part};")
+							return f"({{ int32_t _col = ({col_code}); {tmp_t} _sw = {r_code}; {' '.join(assigns)} _sw; }})"
 
 			# 3. Matrix column write-backs: e.g. m[0] = vec4(...) or m[1] += col
 			if expr.op in ("=", "+=", "-=", "*=", "/=") and isinstance(expr.left, IndexExpr):
