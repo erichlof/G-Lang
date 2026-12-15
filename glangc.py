@@ -20,7 +20,7 @@ TOKEN_SPEC = [
 	("PREPROC",  r"#[^\n]*"),
 	("WS",       r"\s+"),
 	("FLOAT",    r"\d+\.\d+([eE][+-]?\d+)?"),
-	("INT",      r"0x[0-9a-fA-F]+|\d+"),
+	("INT",      r"(?:0x[0-9a-fA-F]+|\d+)[uU]?"),
 	("STRING",   r'"([^"\\]|\\.)*"'),
 	("OP",       r"<<=|>>=|==|!=|<=|>=|&&|\|\||\+\+|--|\+=|-=|\*=|/=|<<|>>|\.\.\.|\.\.|[+\-*/%<>=!&|^~?:.,;()\[\]{}]"),
 	("ID",       r"[A-Za-z_][A-Za-z0-9_]*"),
@@ -1050,6 +1050,9 @@ class C99CodeGen:
 			if expr.kind == "float":
 				expr.inferred_type = "float"
 				return f"{expr.val}f"
+			if expr.kind == "int" and expr.val.lower().endswith("u"):
+				expr.inferred_type = "uint"
+				return expr.val
 			expr.inferred_type = expr.kind
 			return expr.val
 
