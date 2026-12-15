@@ -1,0 +1,125 @@
+extern int printf(string fmt, ...);
+extern uint64 gl_win_open(string title, int width, int height);
+extern bool gl_win_poll(uint64 win);
+extern void gl_win_swap(uint64 win);
+extern float gl_get_time(uint64 win);
+extern float gl_get_dt(uint64 win);
+extern ivec2 gl_win_size(uint64 win);
+extern bool gl_key_down(uint64 win, int scancode);
+extern bool gl_key_pressed(uint64 win, int scancode);
+extern bool gl_key_released(uint64 win, int scancode);
+extern vec2 gl_mouse_pos(uint64 win);
+extern vec2 gl_mouse_delta(uint64 win);
+extern vec2 gl_mouse_wheel(uint64 win);
+extern bool gl_mouse_down(uint64 win, int button);
+extern bool gl_mouse_pressed(uint64 win, int button);
+extern void gl_mouse_set_relative(uint64 win, bool enabled);
+extern float gl_gamepad_axis(uint64 win, int axis);
+extern bool gl_gamepad_down(uint64 win, int button);
+extern void gl_clear(vec3 color);
+extern void gl_clear_depth(vec3 color);
+extern void gl_draw_demo_triangle();
+extern void gl_draw_demo_cube();
+
+extern int printf(string fmt, ...);
+
+shader CubeShader {
+	vertex {
+		#version 330 core
+		layout(location = 0) in vec3 aPos;
+		layout(location = 1) in vec3 aColor;
+		uniform mat4 uMVP;
+		out vec3 vColor;
+		void main() {
+			vColor = aColor;
+			gl_Position = uMVP * vec4(aPos, 1.0);
+		}
+	}
+	fragment {
+		#version 330 core
+		in vec3 vColor;
+		out vec4 FragColor;
+		void main() {
+			FragColor = vec4(vColor, 1.0);
+		}
+	}
+}
+
+int main(string[] args) {
+	uint64 win = gl_win_open("G-Lang 3D Cube Demo (Drag: Orbit | Scroll: Zoom | WASD: Pan | Space: Pause)", 1024, 768);
+	if (win == 0u) {
+		return 1;
+	}
+
+	Shader prog = gl_shader_compile(CubeShader);
+
+	float yaw = 0.6;
+	float pitch = 0.4;
+	float dist = 3.5;
+	vec3 target = vec3(0.0, 0.0, 0.0);
+	float spin = 0.0;
+	bool paused = false;
+
+	printf("Controls:\n");
+	printf("  - Left Mouse Drag : Orbit camera\n");
+	printf("  - Mouse Wheel     : Zoom in/out\n");
+	printf("  - WASD / Arrows   : Pan target\n");
+	printf("  - Space           : Pause/Resume cube spin\n");
+	printf("  - ESC             : Quit\n");
+
+	while (gl_win_poll(win)) {
+		float dt = gl_get_dt(win);
+		ivec2 sz = gl_win_size(win);
+		float aspect = float(sz.x) / max(float(sz.y), 1.0);
+
+		// Toggle auto-spin on Space
+		if (gl_key_pressed(win, GL_KEY_SPACE)) {
+			paused = !paused;
+		}
+		if (!paused) {
+			spin += dt * 0.9;
+		}
+
+		// Left-mouse drag to orbit camera
+		if (gl_mouse_down(win, GL_MOUSE_LEFT)) {
+			vec2 md = gl_mouse_delta(win);
+			yaw -= md.x * 0.008;
+			pitch = clamp(pitch + md.y * 0.008, -1.45, 1.45);
+		}
+
+		// Scroll wheel zoom
+		vec2 wheel = gl_mouse_wheel(win);
+		if (abs(wheel.y) > 0.001) {
+			dist = clamp(dist - wheel.y * 0.35, 1.2, 12.0);
+		}
+
+		// WASD / Arrow keys to pan camera target
+		float pan_speed = 2.5 * dt;
+		if (gl_key_down(win, GL_KEY_W) || gl_key_down(win, GL_KEY_UP))    target.y += pan_speed;
+		if (gl_key_down(win, GL_KEY_S) || gl_key_down(win, GL_KEY_DOWN))  target.y -= pan_speed;
+		if (gl_key_down(win, GL_KEY_A) || gl_key_down(win, GL_KEY_LEFT))  target.x -= pan_speed;
+		if (gl_key_down(win, GL_KEY_D) || gl_key_down(win, GL_KEY_RIGHT)) target.x += pan_speed;
+
+		// Spherical orbit camera position
+		vec3 cam_offset = vec3(
+			dist * cos(pitch) * sin(yaw),
+			dist * sin(pitch),
+			dist * cos(pitch) * cos(yaw)
+		);
+		vec3 eye = target + cam_offset;
+
+		mat4 proj = perspective(radians(60.0), aspect, 0.1, 100.0);
+		mat4 view = lookAt(eye, target, vec3(0.0, 1.0, 0.0));
+		mat4 model = rotate(spin, vec3(0.4, 1.0, 0.2));
+		mat4 mvp = proj * view * model;
+
+		gl_clear_depth(vec3(0.08, 0.09, 0.12));
+		prog.use();
+		prog.set("uMVP", mvp);
+		gl_draw_demo_cube();
+
+		gl_win_swap(win);
+	}
+
+	return 0;
+}
