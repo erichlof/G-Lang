@@ -84,79 +84,252 @@ static inline void gl_sdl_load_procs(void) {
  * 2. CROSS-PLATFORM SDL3 WINDOW, INPUT & OPENGL CONTEXT
  * ========================================================================= */
 
+#define GL_MAX_KEYS 512
+#define GL_MAX_MOUSE_BTNS 8
+
+/* Common SDL3 Scancode & Button Aliases for G-Lang */
+enum {
+	GL_KEY_A = SDL_SCANCODE_A, GL_KEY_B = SDL_SCANCODE_B, GL_KEY_C = SDL_SCANCODE_C,
+	GL_KEY_D = SDL_SCANCODE_D, GL_KEY_E = SDL_SCANCODE_E, GL_KEY_F = SDL_SCANCODE_F,
+	GL_KEY_G = SDL_SCANCODE_G, GL_KEY_H = SDL_SCANCODE_H, GL_KEY_I = SDL_SCANCODE_I,
+	GL_KEY_J = SDL_SCANCODE_J, GL_KEY_K = SDL_SCANCODE_K, GL_KEY_L = SDL_SCANCODE_L,
+	GL_KEY_M = SDL_SCANCODE_M, GL_KEY_N = SDL_SCANCODE_N, GL_KEY_O = SDL_SCANCODE_O,
+	GL_KEY_P = SDL_SCANCODE_P, GL_KEY_Q = SDL_SCANCODE_Q, GL_KEY_R = SDL_SCANCODE_R,
+	GL_KEY_S = SDL_SCANCODE_S, GL_KEY_T = SDL_SCANCODE_T, GL_KEY_U = SDL_SCANCODE_U,
+	GL_KEY_V = SDL_SCANCODE_V, GL_KEY_W = SDL_SCANCODE_W, GL_KEY_X = SDL_SCANCODE_X,
+	GL_KEY_Y = SDL_SCANCODE_Y, GL_KEY_Z = SDL_SCANCODE_Z,
+	GL_KEY_0 = SDL_SCANCODE_0, GL_KEY_1 = SDL_SCANCODE_1, GL_KEY_2 = SDL_SCANCODE_2,
+	GL_KEY_3 = SDL_SCANCODE_3, GL_KEY_4 = SDL_SCANCODE_4, GL_KEY_5 = SDL_SCANCODE_5,
+	GL_KEY_6 = SDL_SCANCODE_6, GL_KEY_7 = SDL_SCANCODE_7, GL_KEY_8 = SDL_SCANCODE_8,
+	GL_KEY_9 = SDL_SCANCODE_9,
+	GL_KEY_RETURN = SDL_SCANCODE_RETURN,
+	GL_KEY_ESCAPE = SDL_SCANCODE_ESCAPE,
+	GL_KEY_BACKSPACE = SDL_SCANCODE_BACKSPACE,
+	GL_KEY_TAB = SDL_SCANCODE_TAB,
+	GL_KEY_SPACE = SDL_SCANCODE_SPACE,
+	GL_KEY_RIGHT = SDL_SCANCODE_RIGHT,
+	GL_KEY_LEFT = SDL_SCANCODE_LEFT,
+	GL_KEY_DOWN = SDL_SCANCODE_DOWN,
+	GL_KEY_UP = SDL_SCANCODE_UP,
+	GL_KEY_LCTRL = SDL_SCANCODE_LCTRL,
+	GL_KEY_LSHIFT = SDL_SCANCODE_LSHIFT,
+	GL_KEY_LALT = SDL_SCANCODE_LALT,
+	GL_MOUSE_LEFT = SDL_BUTTON_LEFT,
+	GL_MOUSE_MIDDLE = SDL_BUTTON_MIDDLE,
+	GL_MOUSE_RIGHT = SDL_BUTTON_RIGHT
+};
+
 typedef struct {
-    SDL_Window*   window;
-    SDL_GLContext gl_ctx;
-    bool          should_close;
-    uint64_t      start_ns;
+	SDL_Window*   window;
+	SDL_GLContext gl_ctx;
+	SDL_Gamepad*  gamepad;
+	bool          should_close;
+	uint64_t      start_ns;
+	uint64_t      last_frame_ns;
+	float         dt;
+	int32_t       width;
+	int32_t       height;
+	bool          keys_down[GL_MAX_KEYS];
+	bool          keys_pressed[GL_MAX_KEYS];
+	bool          keys_released[GL_MAX_KEYS];
+	bool          mouse_down[GL_MAX_MOUSE_BTNS];
+	bool          mouse_pressed[GL_MAX_MOUSE_BTNS];
+	vec2          mouse_pos;
+	vec2          mouse_delta;
+	vec2          mouse_wheel;
 } gl_sdl_app;
 
 static inline uint64_t gl_win_open(const char* title, int32_t width, int32_t height) {
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
-        fprintf(stderr, "SDL3 Init Error: %s\n", SDL_GetError());
-        return 0;
-    }
+	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
+		fprintf(stderr, "SDL3 Init Error: %s\n", SDL_GetError());
+		return 0;
+	}
 
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
-    gl_sdl_app* app = (gl_sdl_app*)calloc(1, sizeof(gl_sdl_app));
-    app->window = SDL_CreateWindow(title, width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
-    if (!app->window) {
-        fprintf(stderr, "SDL3 Window Error: %s\n", SDL_GetError());
-        free(app);
-        return 0;
-    }
+	gl_sdl_app* app = (gl_sdl_app*)calloc(1, sizeof(gl_sdl_app));
+	app->window = SDL_CreateWindow(title, width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+	if (!app->window) {
+		fprintf(stderr, "SDL3 Window Error: %s\n", SDL_GetError());
+		free(app);
+		return 0;
+	}
 
-    app->gl_ctx = SDL_GL_CreateContext(app->window);
-    SDL_GL_MakeCurrent(app->window, app->gl_ctx);
-    SDL_GL_SetSwapInterval(1); // Enable VSync
+	app->width = width;
+	app->height = height;
+	app->gl_ctx = SDL_GL_CreateContext(app->window);
+	SDL_GL_MakeCurrent(app->window, app->gl_ctx);
+	SDL_GL_SetSwapInterval(1);
 
-    gl_sdl_load_procs();
-    glViewport(0, 0, width, height);
-    app->start_ns = SDL_GetTicksNS();
+	gl_sdl_load_procs();
+	glViewport(0, 0, width, height);
+	app->start_ns = SDL_GetTicksNS();
+	app->last_frame_ns = app->start_ns;
 
-    return (uint64_t)(uintptr_t)app;
+	int count = 0;
+	SDL_JoystickID* pads = SDL_GetGamepads(&count);
+	if (pads) {
+		if (count > 0) app->gamepad = SDL_OpenGamepad(pads[0]);
+		SDL_free(pads);
+	}
+
+	return (uint64_t)(uintptr_t)app;
 }
 
 static inline bool gl_win_poll(uint64_t handle) {
-    gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
-    if (!app || app->should_close) return false;
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	if (!app || app->should_close) return false;
 
-    SDL_Event ev;
-    while (SDL_PollEvent(&ev)) {
-        if (ev.type == SDL_EVENT_QUIT) {
-            app->should_close = true;
-            return false;
-        }
-        if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) {
-            app->should_close = true;
-            return false;
-        }
-        if (ev.type == SDL_EVENT_WINDOW_RESIZED) {
-            glViewport(0, 0, ev.window.data1, ev.window.data2);
-        }
-    }
-    return !app->should_close;
+	uint64_t now = SDL_GetTicksNS();
+	app->dt = (float)((double)(now - app->last_frame_ns) / 1e9);
+	app->last_frame_ns = now;
+
+	memset(app->keys_pressed, 0, sizeof(app->keys_pressed));
+	memset(app->keys_released, 0, sizeof(app->keys_released));
+	memset(app->mouse_pressed, 0, sizeof(app->mouse_pressed));
+	app->mouse_delta = vec2_new(0.0f, 0.0f);
+	app->mouse_wheel = vec2_new(0.0f, 0.0f);
+
+	SDL_Event ev;
+	while (SDL_PollEvent(&ev)) {
+		if (ev.type == SDL_EVENT_QUIT) {
+			app->should_close = true;
+			return false;
+		}
+		if (ev.type == SDL_EVENT_WINDOW_RESIZED) {
+			app->width = ev.window.data1;
+			app->height = ev.window.data2;
+			glViewport(0, 0, app->width, app->height);
+		} else if (ev.type == SDL_EVENT_KEY_DOWN) {
+			if (ev.key.key == SDLK_ESCAPE) {
+				app->should_close = true;
+				return false;
+			}
+			int sc = (int)ev.key.scancode;
+			if (sc >= 0 && sc < GL_MAX_KEYS) {
+				if (!ev.key.repeat && !app->keys_down[sc]) app->keys_pressed[sc] = true;
+				app->keys_down[sc] = true;
+			}
+		} else if (ev.type == SDL_EVENT_KEY_UP) {
+			int sc = (int)ev.key.scancode;
+			if (sc >= 0 && sc < GL_MAX_KEYS) {
+				app->keys_down[sc] = false;
+				app->keys_released[sc] = true;
+			}
+		} else if (ev.type == SDL_EVENT_MOUSE_MOTION) {
+			app->mouse_pos = vec2_new(ev.motion.x, ev.motion.y);
+			app->mouse_delta.x += ev.motion.xrel;
+			app->mouse_delta.y += ev.motion.yrel;
+		} else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+			int b = (int)ev.button.button;
+			if (b >= 0 && b < GL_MAX_MOUSE_BTNS) {
+				if (!app->mouse_down[b]) app->mouse_pressed[b] = true;
+				app->mouse_down[b] = true;
+			}
+		} else if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+			int b = (int)ev.button.button;
+			if (b >= 0 && b < GL_MAX_MOUSE_BTNS) app->mouse_down[b] = false;
+		} else if (ev.type == SDL_EVENT_MOUSE_WHEEL) {
+			app->mouse_wheel.x += ev.wheel.x;
+			app->mouse_wheel.y += ev.wheel.y;
+		} else if (ev.type == SDL_EVENT_GAMEPAD_ADDED && !app->gamepad) {
+			app->gamepad = SDL_OpenGamepad(ev.gdevice.which);
+		} else if (ev.type == SDL_EVENT_GAMEPAD_REMOVED && app->gamepad) {
+			if (SDL_GetGamepadID(app->gamepad) == ev.gdevice.which) {
+				SDL_CloseGamepad(app->gamepad);
+				app->gamepad = NULL;
+			}
+		}
+	}
+	return !app->should_close;
 }
 
 static inline void gl_win_swap(uint64_t handle) {
-    gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
-    if (app) SDL_GL_SwapWindow(app->window);
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	if (app) SDL_GL_SwapWindow(app->window);
 }
 
 static inline float gl_get_time(uint64_t handle) {
-    gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
-    uint64_t now = SDL_GetTicksNS();
-    return (float)((double)(now - app->start_ns) / 1e9);
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	return app ? (float)((double)(SDL_GetTicksNS() - app->start_ns) / 1e9) : 0.0f;
+}
+
+static inline float gl_get_dt(uint64_t handle) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	return app ? app->dt : 0.0f;
+}
+
+static inline ivec2 gl_win_size(uint64_t handle) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	return app ? ivec2_new(app->width, app->height) : ivec2_new(0, 0);
+}
+
+static inline bool gl_key_down(uint64_t handle, int32_t scancode) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	return (app && scancode >= 0 && scancode < GL_MAX_KEYS) ? app->keys_down[scancode] : false;
+}
+
+static inline bool gl_key_pressed(uint64_t handle, int32_t scancode) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	return (app && scancode >= 0 && scancode < GL_MAX_KEYS) ? app->keys_pressed[scancode] : false;
+}
+
+static inline bool gl_key_released(uint64_t handle, int32_t scancode) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	return (app && scancode >= 0 && scancode < GL_MAX_KEYS) ? app->keys_released[scancode] : false;
+}
+
+static inline vec2 gl_mouse_pos(uint64_t handle) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	return app ? app->mouse_pos : vec2_new(0.0f, 0.0f);
+}
+
+static inline vec2 gl_mouse_delta(uint64_t handle) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	return app ? app->mouse_delta : vec2_new(0.0f, 0.0f);
+}
+
+static inline vec2 gl_mouse_wheel(uint64_t handle) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	return app ? app->mouse_wheel : vec2_new(0.0f, 0.0f);
+}
+
+static inline bool gl_mouse_down(uint64_t handle, int32_t button) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	return (app && button >= 0 && button < GL_MAX_MOUSE_BTNS) ? app->mouse_down[button] : false;
+}
+
+static inline bool gl_mouse_pressed(uint64_t handle, int32_t button) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	return (app && button >= 0 && button < GL_MAX_MOUSE_BTNS) ? app->mouse_pressed[button] : false;
+}
+
+static inline void gl_mouse_set_relative(uint64_t handle, bool enabled) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	if (app) SDL_SetWindowRelativeMouseMode(app->window, enabled);
+}
+
+static inline float gl_gamepad_axis(uint64_t handle, int32_t axis) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	if (!app || !app->gamepad) return 0.0f;
+	int16_t raw = SDL_GetGamepadAxis(app->gamepad, (SDL_GamepadAxis)axis);
+	return (float)raw / 32767.0f;
+}
+
+static inline bool gl_gamepad_down(uint64_t handle, int32_t button) {
+	gl_sdl_app* app = (gl_sdl_app*)(uintptr_t)handle;
+	if (!app || !app->gamepad) return false;
+	return SDL_GetGamepadButton(app->gamepad, (SDL_GamepadButton)button);
 }
 
 static inline void gl_clear(vec3 color) {
-    glClearColor(color.x, color.y, color.z, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
+	glClearColor(color.x, color.y, color.z, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT);
 }
+
 
 /* =========================================================================
  * 3. SHADER COMPILATION & TRIANGLE DRAW HELPER
