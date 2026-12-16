@@ -40,14 +40,7 @@ typedef void   (APIENTRY *PFNGLVERTEXATTRIBPOINTERPROC)(GLuint, GLint, GLenum, G
 typedef void   (APIENTRY *PFNGLBUFFERSUBDATAPROC)(GLenum, GLintptr, GLsizeiptr, const void*);
 typedef void   (APIENTRY *PFNGLDELETEVERTEXARRAYSPROC)(GLsizei, const GLuint*);
 typedef void   (APIENTRY *PFNGLDELETEBUFFERSPROC)(GLsizei, const GLuint*);
-typedef void   (APIENTRY *PFNGLDRAWELEMENTSPROC)(GLenum, GLsizei, GLenum, const void*);
-typedef void   (APIENTRY *PFNGLGENTEXTURESPROC)(GLsizei, GLuint*);
-typedef void   (APIENTRY *PFNGLBINDTEXTUREPROC)(GLenum, GLuint);
-typedef void   (APIENTRY *PFNGLTEXIMAGE2DPROC)(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*);
-typedef void   (APIENTRY *PFNGLTEXPARAMETERIPROC)(GLenum, GLenum, GLint);
 typedef void   (APIENTRY *PFNGLGENERATEMIPMAPPROC)(GLenum);
-typedef void   (APIENTRY *PFNGLACTIVETEXTUREPROC)(GLenum);
-typedef void   (APIENTRY *PFNGLDELETETEXTURESPROC)(GLsizei, const GLuint*);
 
 static PFNGLCREATESHADERPROC            glCreateShader;
 static PFNGLSHADERSOURCEPROC            glShaderSource;
@@ -76,14 +69,7 @@ static PFNGLVERTEXATTRIBPOINTERPROC     glVertexAttribPointer;
 static PFNGLBUFFERSUBDATAPROC           glBufferSubData;
 static PFNGLDELETEVERTEXARRAYSPROC      glDeleteVertexArrays;
 static PFNGLDELETEBUFFERSPROC           glDeleteBuffers;
-static PFNGLDRAWELEMENTSPROC            glDrawElements;
-static PFNGLGENTEXTURESPROC             glGenTextures;
-static PFNGLBINDTEXTUREPROC             glBindTexture;
-static PFNGLTEXIMAGE2DPROC              glTexImage2D;
-static PFNGLTEXPARAMETERIPROC           glTexParameteri;
 static PFNGLGENERATEMIPMAPPROC          glGenerateMipmap;
-static PFNGLACTIVETEXTUREPROC           glActiveTexture;
-static PFNGLDELETETEXTURESPROC          glDeleteTextures;
 
 static inline void gl_sdl_load_procs(void) {
     #define LOAD_SDL_GL(fn, type) fn = (type)SDL_GL_GetProcAddress(#fn)
@@ -114,14 +100,7 @@ static inline void gl_sdl_load_procs(void) {
 	LOAD_SDL_GL(glBufferSubData,           PFNGLBUFFERSUBDATAPROC);
     LOAD_SDL_GL(glDeleteVertexArrays,      PFNGLDELETEVERTEXARRAYSPROC);
     LOAD_SDL_GL(glDeleteBuffers,           PFNGLDELETEBUFFERSPROC);
-    LOAD_SDL_GL(glDrawElements,            PFNGLDRAWELEMENTSPROC);
-    LOAD_SDL_GL(glGenTextures,             PFNGLGENTEXTURESPROC);
-    LOAD_SDL_GL(glBindTexture,             PFNGLBINDTEXTUREPROC);
-    LOAD_SDL_GL(glTexImage2D,              PFNGLTEXIMAGE2DPROC);
-    LOAD_SDL_GL(glTexParameteri,           PFNGLTEXPARAMETERIPROC);
     LOAD_SDL_GL(glGenerateMipmap,          PFNGLGENERATEMIPMAPPROC);
-    LOAD_SDL_GL(glActiveTexture,           PFNGLACTIVETEXTUREPROC);
-    LOAD_SDL_GL(glDeleteTextures,          PFNGLDELETETEXTURESPROC);
 
     #undef LOAD_SDL_GL
 }
