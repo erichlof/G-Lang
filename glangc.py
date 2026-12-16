@@ -614,7 +614,9 @@ TYPE_MAP = {
 	"mat2": "mat2",
 	"mat3": "mat3",
 	"mat4": "mat4",
-	"Shader": "gl_shader"
+	"Shader": "gl_shader",
+	"Mesh": "gl_mesh",
+	"Texture": "gl_texture"
 }
 
 SWIZZLE_MAP = {
@@ -1331,6 +1333,29 @@ class C99CodeGen:
 						if val_type == "mat4":
 							return f"{setter}({obj_name}, {arg_codes[0]}, &({val_code}))"
 						return f"{setter}({obj_name}, {arg_codes[0]}, {val_code})"
+
+				if obj_type == "Mesh":
+					if method == "draw":
+						expr.inferred_type = "void"
+						return f"gl_mesh_draw({obj_name})"
+					if method == "update":
+						expr.inferred_type = "void"
+						raw_name = expr.args[0].name
+						_, arg_storage = self.lookup_var(raw_name)
+						slice_arg = f"(gl_slice_float){{ (float*){raw_name}.data, {raw_name}.len }}" if arg_storage == "stack" else arg_codes[0]
+						return f"gl_mesh_update(&({obj_name}), {slice_arg})"
+					if method == "destroy":
+						expr.inferred_type = "void"
+						return f"gl_mesh_destroy(&({obj_name}))"
+
+				if obj_type == "Texture":
+					if method == "bind":
+						expr.inferred_type = "void"
+						unit = arg_codes[0] if arg_codes else "0"
+						return f"gl_tex_bind({obj_name}, {unit})"
+					if method == "destroy":
+						expr.inferred_type = "void"
+						return f"gl_tex_destroy(&({obj_name}))"
 
 			if fn in ("float", "int", "uint", "bool"):
 				expr.inferred_type = fn
