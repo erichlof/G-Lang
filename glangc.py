@@ -160,6 +160,13 @@ class BinaryOp:
 	inferred_type: str = ""
 
 @dataclass
+class TernaryOp:
+	cond: object
+	then_expr: object
+	else_expr: object
+	inferred_type: str = ""
+
+@dataclass
 class UnaryOp:
 	op: str
 	expr: object
@@ -456,12 +463,21 @@ class Parser:
 		return self.parse_assign()
 
 	def parse_assign(self):
-		left = self.parse_logic_or()
+		left = self.parse_ternary()
 		if self.cur().val in ("=", "+=", "-=", "*=", "/="):
 			op = self.eat().val
 			right = self.parse_assign()
 			return BinaryOp(op, left, right)
 		return left
+
+	def parse_ternary(self):
+		cond = self.parse_logic_or()
+		if self.match("OP", "?"):
+			then_expr = self.parse_expr()
+			self.eat("OP", ":")
+			else_expr = self.parse_ternary()
+			return TernaryOp(cond, then_expr, else_expr)
+		return cond
 
 	def parse_logic_or(self):
 		left = self.parse_logic_and()
@@ -1079,6 +1095,13 @@ class C99CodeGen:
 			if expr.op == "-" and it in ("mat2", "mat3", "mat4"):
 				return f"{it}_mul_f({inner}, -1.0f)"
 			return f"{inner}{expr.op}" if expr.postfix else f"({expr.op}{inner})"
+		
+		if isinstance(expr, TernaryOp):
+			c_code = self.emit_expr(expr.cond)
+			t_code = self.emit_expr(expr.then_expr)
+			e_code = self.emit_expr(expr.else_expr)
+			expr.inferred_type = expr.then_expr.inferred_type
+			return f"({c_code} ? {t_code} : {e_code})"
 
 		if isinstance(expr, MemberExpr):
 			obj_code = self.emit_expr(expr.obj)
