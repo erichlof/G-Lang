@@ -1,0 +1,110 @@
+extern int printf(string fmt, ...);
+extern uint64 gl_win_open(string title, int width, int height);
+extern bool gl_win_poll(uint64 win);
+extern void gl_win_swap(uint64 win);
+extern float gl_get_time(uint64 win);
+extern float gl_get_dt(uint64 win);
+extern ivec2 gl_win_size(uint64 win);
+extern bool gl_key_pressed(uint64 win, int scancode);
+extern void gl_clear(vec3 color);
+extern Mesh gl_mesh_create(link float[] verts, int stride_floats, link uint[] indices);
+extern void gl_mesh_layout(Mesh m, int attrib_idx, int count, int offset_floats);
+extern Texture gl_tex_create_rgba(link uint[] pixels, int width, int height, bool filter_linear);
+
+shader TexturedQuadShader {
+	vertex {
+		#version 330 core
+		layout(location = 0) in vec2 aPos;
+		layout(location = 1) in vec2 aUV;
+		uniform mat4 uMVP;
+		out vec2 vUV;
+		void main() {
+			vUV = aUV;
+			gl_Position = uMVP * vec4(aPos, 0.0, 1.0);
+		}
+	}
+	fragment {
+		#version 330 core
+		in vec2 vUV;
+		uniform sampler2D uTex;
+		out vec4 FragColor;
+		void main() {
+			FragColor = texture(uTex, vUV);
+		}
+	}
+}
+
+
+int main(string[] args) {
+	uint64 win = gl_win_open("G-Lang Stack Mesh & Texture Demo (Space: Toggle Filter | ESC: Quit)", 900, 700);
+	if (win == 0u) {
+		return 1;
+	}
+
+	Shader prog = gl_shader_compile(TexturedQuadShader);
+
+	// 1. Build an indexed quad (4 vertices * 4 floats = 16 floats, 6 indices) on the Data Stack
+	stack float verts[16];
+	verts.push(-0.65); verts.push(-0.65); verts.push(0.0); verts.push(0.0);
+	verts.push( 0.65); verts.push(-0.65); verts.push(1.0); verts.push(0.0);
+	verts.push( 0.65); verts.push( 0.65); verts.push(1.0); verts.push(1.0);
+	verts.push(-0.65); verts.push( 0.65); verts.push(0.0); verts.push(1.0);
+
+	stack uint indices[6];
+	indices.push(0u); indices.push(1u); indices.push(2u);
+	indices.push(2u); indices.push(3u); indices.push(0u);
+
+	Mesh quad = gl_mesh_create(verts, 4, indices);
+	gl_mesh_layout(quad, 0, 2, 0); // aPos (vec2 at offset 0)
+	gl_mesh_layout(quad, 1, 2, 2); // aUV  (vec2 at offset 2)
+
+	// 2. Generate a procedural 8x8 RGBA checkerboard texture on the Data Stack
+	int tex_w = 8;
+	int tex_h = 8;
+	stack uint pixels[64];
+	for (int y = 0; y < tex_h; y++) {
+		for (int x = 0; x < tex_w; x++) {
+			bool checker = ((x + y) % 2) == 0;
+			// RGBA8 packed uint: 0xAABBGGRR
+			uint col = checker ? 0xFF33D6FFu : 0xFF4A2518u;
+			pixels.push(col);
+		}
+	}
+
+	bool filter_linear = false;
+	Texture tex = gl_tex_create_rgba(pixels, tex_w, tex_h, filter_linear);
+
+	printf("Controls:\n");
+	printf("  - Space : Toggle Nearest / Linear texture filtering\n");
+	printf("  - ESC   : Quit\n");
+
+	while (gl_win_poll(win)) {
+		float t = gl_get_time(win);
+		ivec2 sz = gl_win_size(win);
+		float aspect = float(sz.x) / max(float(sz.y), 1.0);
+
+		if (gl_key_pressed(win, GL_KEY_SPACE)) {
+			filter_linear = !filter_linear;
+			tex.destroy();
+			tex = gl_tex_create_rgba(pixels, tex_w, tex_h, filter_linear);
+			printf("Texture filtering: %s\n", filter_linear ? "LINEAR" : "NEAREST");
+		}
+
+		mat4 proj = ortho(-aspect, aspect, -1.0, 1.0, -1.0, 1.0);
+		mat4 model = rotate(sin(t * 1.2) * 0.35, vec3(0.0, 0.0, 1.0));
+		mat4 mvp = proj * model;
+
+		gl_clear(vec3(0.07, 0.08, 0.11));
+		prog.use();
+		tex.bind(0);
+		prog.set("uTex", 0);
+		prog.set("uMVP", mvp);
+		quad.draw();
+
+		gl_win_swap(win);
+	}
+
+	tex.destroy();
+	quad.destroy();
+	return 0;
+}
