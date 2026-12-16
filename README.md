@@ -26,10 +26,11 @@ G-Lang/
 ├── glang_opengl.h          # Standalone Win32 OpenGL 3.3 backend
 ├── glang_win32.h           # Standalone Win32 GDI software framebuffer backend
 ├── examples/
-│   ├── cube_demo.gl        # Interactive 3D spinning cube with WASD/mouse orbit & zoom camera
-│   ├── triangle_demo.gl    # Hardware-accelerated OpenGL 3.3 shader demo
-│   ├── sphere_tracer.gl    # CPU software raytracer
-│   └── math_test.gl        # Automated GLSL math, swizzle & matrix verification suite
+│   ├── textured_quad_demo.gl # Custom stack Mesh (VBO/EBO) & procedural RGBA Texture demo
+│   ├── cube_demo.gl          # Interactive 3D spinning cube with WASD/mouse orbit & zoom camera
+│   ├── triangle_demo.gl      # Hardware-accelerated OpenGL 3.3 shader demo
+│   ├── sphere_tracer.gl      # CPU software raytracer
+│   └── math_test.gl          # Automated GLSL math, swizzle & matrix verification suite
 ├── .gitignore
 ├── LICENSE                 # CC0 1.0 Universal (Public Domain)
 └── README.md
@@ -117,6 +118,21 @@ shader CubeShader {
     }
 }
 ```
+
+### 4. Custom Stack Meshes & Textures (`glang_sdl.h`)
+Build vertex/index buffers and RGBA textures directly on the Data Stack (`stack float[]`, `stack uint[]`) and upload them to OpenGL 3.3 without manual pointer math—plus optional single-header `stb_image.h` auto-detection for PNG/JPG loading alongside built-in BMP support:
+
+```glsl
+Mesh quad = gl_mesh_create(verts, 4, indices);
+gl_mesh_layout(quad, 0, 2, 0); // aPos (vec2 at float offset 0)
+gl_mesh_layout(quad, 1, 2, 2); // aUV  (vec2 at float offset 2)
+
+Texture tex = gl_tex_create_rgba(pixels, 8, 8, false);
+tex.bind(0);
+prog.set("uTex", 0);
+quad.draw();
+```
+
 ---
 
 ## Setup & Installation
@@ -145,6 +161,12 @@ shader CubeShader {
 
 ```powershell
 python glangc.py <source.gl> [--web] [--c-only]
+```
+
+### Textured Stack Mesh & Procedural RGBA Texture (`SDL3` + `OpenGL 3.3`)
+```powershell
+python glangc.py examples\textured_quad_demo.gl
+.\examples\textured_quad_demo.exe
 ```
 
 ### Interactive 3D Spinning Cube (`SDL3` + `OpenGL 3.3`)
@@ -178,7 +200,7 @@ python glangc.py examples\math_test.gl
 - [x] Full GLSL math & operator parity (`glang_math.h` + `glangc.py`) with `vec`/`ivec`/`uvec`/`bvec`, `mat2`/`mat3`/`mat4`, swizzles, and scalar-left/right operators
 - [x] SDL3 keyboard, mouse, wheel, and gamepad input bindings (`glang_sdl.h`)
 - [x] Cross-platform build driver in `glangc.py` for Windows, macOS, Linux, and Web (`--web` via Emscripten)
-- [ ] Custom `stack` vertex/index buffer mesh & texture upload helpers (`glang_sdl.h`)
+- [x] Custom `stack` vertex/index buffer mesh & texture upload helpers (`glang_sdl.h` + `stb_image.h` auto-support)
 - [ ] SDL3 audio stream & sound effect playback helpers
 
 ---
