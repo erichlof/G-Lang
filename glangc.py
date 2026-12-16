@@ -1347,7 +1347,8 @@ class C99CodeGen:
 							if u_name_lit in sh.uniforms:
 								known_type = sh.uniforms[u_name_lit]
 								break
-						if known_type and known_type != val_type:
+						is_sampler = known_type and "sampler" in known_type
+						if known_type and known_type != val_type and not (is_sampler and val_type == "int"):
 							raise TypeError(
 								f"Shader uniform '{u_name_lit}' expects '{known_type}', got '{val_type}'"
 							)
