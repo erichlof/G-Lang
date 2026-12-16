@@ -37,6 +37,17 @@ typedef void   (APIENTRY *PFNGLBINDBUFFERPROC)(GLenum, GLuint);
 typedef void   (APIENTRY *PFNGLBUFFERDATAPROC)(GLenum, GLsizeiptr, const void*, GLenum);
 typedef void   (APIENTRY *PFNGLENABLEVERTEXATTRIBARRAYPROC)(GLuint);
 typedef void   (APIENTRY *PFNGLVERTEXATTRIBPOINTERPROC)(GLuint, GLint, GLenum, GLboolean, GLsizei, const void*);
+typedef void   (APIENTRY *PFNGLBUFFERSUBDATAPROC)(GLenum, GLintptr, GLsizeiptr, const void*);
+typedef void   (APIENTRY *PFNGLDELETEVERTEXARRAYSPROC)(GLsizei, const GLuint*);
+typedef void   (APIENTRY *PFNGLDELETEBUFFERSPROC)(GLsizei, const GLuint*);
+typedef void   (APIENTRY *PFNGLDRAWELEMENTSPROC)(GLenum, GLsizei, GLenum, const void*);
+typedef void   (APIENTRY *PFNGLGENTEXTURESPROC)(GLsizei, GLuint*);
+typedef void   (APIENTRY *PFNGLBINDTEXTUREPROC)(GLenum, GLuint);
+typedef void   (APIENTRY *PFNGLTEXIMAGE2DPROC)(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*);
+typedef void   (APIENTRY *PFNGLTEXPARAMETERIPROC)(GLenum, GLenum, GLint);
+typedef void   (APIENTRY *PFNGLGENERATEMIPMAPPROC)(GLenum);
+typedef void   (APIENTRY *PFNGLACTIVETEXTUREPROC)(GLenum);
+typedef void   (APIENTRY *PFNGLDELETETEXTURESPROC)(GLsizei, const GLuint*);
 
 static PFNGLCREATESHADERPROC            glCreateShader;
 static PFNGLSHADERSOURCEPROC            glShaderSource;
@@ -62,6 +73,17 @@ static PFNGLBINDBUFFERPROC              glBindBuffer;
 static PFNGLBUFFERDATAPROC              glBufferData;
 static PFNGLENABLEVERTEXATTRIBARRAYPROC glEnableVertexAttribArray;
 static PFNGLVERTEXATTRIBPOINTERPROC     glVertexAttribPointer;
+static PFNGLBUFFERSUBDATAPROC           glBufferSubData;
+static PFNGLDELETEVERTEXARRAYSPROC      glDeleteVertexArrays;
+static PFNGLDELETEBUFFERSPROC           glDeleteBuffers;
+static PFNGLDRAWELEMENTSPROC            glDrawElements;
+static PFNGLGENTEXTURESPROC             glGenTextures;
+static PFNGLBINDTEXTUREPROC             glBindTexture;
+static PFNGLTEXIMAGE2DPROC              glTexImage2D;
+static PFNGLTEXPARAMETERIPROC           glTexParameteri;
+static PFNGLGENERATEMIPMAPPROC          glGenerateMipmap;
+static PFNGLACTIVETEXTUREPROC           glActiveTexture;
+static PFNGLDELETETEXTURESPROC          glDeleteTextures;
 
 static inline void gl_sdl_load_procs(void) {
     #define LOAD_SDL_GL(fn, type) fn = (type)SDL_GL_GetProcAddress(#fn)
@@ -89,6 +111,18 @@ static inline void gl_sdl_load_procs(void) {
     LOAD_SDL_GL(glBufferData,              PFNGLBUFFERDATAPROC);
     LOAD_SDL_GL(glEnableVertexAttribArray, PFNGLENABLEVERTEXATTRIBARRAYPROC);
     LOAD_SDL_GL(glVertexAttribPointer,     PFNGLVERTEXATTRIBPOINTERPROC);
+	LOAD_SDL_GL(glBufferSubData,           PFNGLBUFFERSUBDATAPROC);
+    LOAD_SDL_GL(glDeleteVertexArrays,      PFNGLDELETEVERTEXARRAYSPROC);
+    LOAD_SDL_GL(glDeleteBuffers,           PFNGLDELETEBUFFERSPROC);
+    LOAD_SDL_GL(glDrawElements,            PFNGLDRAWELEMENTSPROC);
+    LOAD_SDL_GL(glGenTextures,             PFNGLGENTEXTURESPROC);
+    LOAD_SDL_GL(glBindTexture,             PFNGLBINDTEXTUREPROC);
+    LOAD_SDL_GL(glTexImage2D,              PFNGLTEXIMAGE2DPROC);
+    LOAD_SDL_GL(glTexParameteri,           PFNGLTEXPARAMETERIPROC);
+    LOAD_SDL_GL(glGenerateMipmap,          PFNGLGENERATEMIPMAPPROC);
+    LOAD_SDL_GL(glActiveTexture,           PFNGLACTIVETEXTUREPROC);
+    LOAD_SDL_GL(glDeleteTextures,          PFNGLDELETETEXTURESPROC);
+
     #undef LOAD_SDL_GL
 }
 
@@ -478,5 +512,165 @@ static inline void gl_draw_demo_cube(void) {
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, 36);
 }
+
+/* =========================================================================
+ * 4. CUSTOM STACK MESH & TEXTURE UPLOAD HELPERS
+ * ========================================================================= */
+
+typedef struct {
+    GLuint  vao;
+    GLuint  vbo;
+    GLuint  ebo;
+    GLsizei vertex_count;
+    GLsizei index_count;
+    int32_t stride_floats;
+} gl_mesh;
+
+typedef struct {
+    GLuint  id;
+    int32_t width;
+    int32_t height;
+} gl_texture;
+
+static inline gl_mesh gl_mesh_create(gl_slice_float verts, int32_t stride_floats, gl_slice_uint indices) {
+    gl_mesh m = {0};
+    m.stride_floats = stride_floats > 0 ? stride_floats : 3;
+    m.vertex_count = (GLsizei)(verts.len / (size_t)m.stride_floats);
+    m.index_count = (GLsizei)indices.len;
+
+    glGenVertexArrays(1, &m.vao);
+    glGenBuffers(1, &m.vbo);
+    glBindVertexArray(m.vao);
+
+    glBindBuffer(GL_ARRAY_BUFFER, m.vbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(verts.len * sizeof(float)), verts.data, GL_DYNAMIC_DRAW);
+
+    if (indices.data != NULL && indices.len > 0) {
+        glGenBuffers(1, &m.ebo);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.ebo);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(indices.len * sizeof(uint32_t)), indices.data, GL_STATIC_DRAW);
+    }
+
+    glBindVertexArray(0);
+    return m;
+}
+
+static inline void gl_mesh_layout(gl_mesh m, int32_t attrib_idx, int32_t count, int32_t offset_floats) {
+    glBindVertexArray(m.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, m.vbo);
+    glEnableVertexAttribArray((GLuint)attrib_idx);
+    glVertexAttribPointer(
+        (GLuint)attrib_idx,
+        count,
+        GL_FLOAT,
+        GL_FALSE,
+        (GLsizei)(m.stride_floats * (int32_t)sizeof(float)),
+        (const void*)((uintptr_t)offset_floats * sizeof(float))
+    );
+    glBindVertexArray(0);
+}
+
+static inline void gl_mesh_update(gl_mesh* m, gl_slice_float verts) {
+    if (!m || m->vbo == 0) return;
+    m->vertex_count = (GLsizei)(verts.len / (size_t)m->stride_floats);
+    glBindBuffer(GL_ARRAY_BUFFER, m->vbo);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(verts.len * sizeof(float)), verts.data);
+}
+
+static inline void gl_mesh_draw(gl_mesh m) {
+    if (m.vao == 0) return;
+    glBindVertexArray(m.vao);
+    if (m.ebo != 0 && m.index_count > 0) {
+        glDrawElements(GL_TRIANGLES, m.index_count, GL_UNSIGNED_INT, (const void*)0);
+    } else if (m.vertex_count > 0) {
+        glDrawArrays(GL_TRIANGLES, 0, m.vertex_count);
+    }
+    glBindVertexArray(0);
+}
+
+static inline void gl_mesh_destroy(gl_mesh* m) {
+    if (!m) return;
+    if (m->ebo) glDeleteBuffers(1, &m->ebo);
+    if (m->vbo) glDeleteBuffers(1, &m->vbo);
+    if (m->vao) glDeleteVertexArrays(1, &m->vao);
+    m->vao = m->vbo = m->ebo = 0;
+    m->vertex_count = m->index_count = 0;
+}
+
+static inline gl_texture gl_tex_create_rgba(gl_slice_uint pixels, int32_t width, int32_t height, bool filter_linear) {
+    gl_texture t = {0};
+    if (!pixels.data || width <= 0 || height <= 0) return t;
+    t.width = width;
+    t.height = height;
+
+    glGenTextures(1, &t.id);
+    glBindTexture(GL_TEXTURE_2D, t.id);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data);
+    glGenerateMipmap(GL_TEXTURE_2D);
+
+    GLint min_f = filter_linear ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_NEAREST;
+    GLint mag_f = filter_linear ? GL_LINEAR : GL_NEAREST;
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min_f);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag_f);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return t;
+}
+
+#if defined(__has_include)
+#  if __has_include("stb_image.h")
+#    define GLANG_HAS_STB_IMAGE 1
+#    define STB_IMAGE_IMPLEMENTATION
+#    include "stb_image.h"
+#  endif
+#endif
+
+static inline gl_texture gl_tex_load(const char* path, bool filter_linear) {
+    gl_texture t = {0};
+#ifdef GLANG_HAS_STB_IMAGE
+    int w = 0, h = 0, channels = 0;
+    unsigned char* data = stbi_load(path, &w, &h, &channels, 4);
+    if (!data) {
+        fprintf(stderr, "stbi_load Error (%s): %s\n", path, stbi_failure_reason());
+        return t;
+    }
+    gl_slice_uint slice = { (uint32_t*)data, (size_t)(w * h) };
+    t = gl_tex_create_rgba(slice, w, h, filter_linear);
+    stbi_image_free(data);
+    return t;
+#else
+    SDL_Surface* raw = SDL_LoadBMP(path);
+    if (!raw) {
+        fprintf(stderr, "gl_tex_load Error (%s): %s (drop stb_image.h into repo root for PNG/JPG support)\n", path, SDL_GetError());
+        return t;
+    }
+    SDL_Surface* conv = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(raw);
+    if (!conv) return t;
+
+    gl_slice_uint slice = { (uint32_t*)conv->pixels, (size_t)(conv->w * conv->h) };
+    t = gl_tex_create_rgba(slice, conv->w, conv->h, filter_linear);
+    SDL_DestroySurface(conv);
+    return t;
+#endif
+}
+
+static inline gl_texture gl_tex_load_bmp(const char* path, bool filter_linear) {
+    return gl_tex_load(path, filter_linear);
+}
+
+static inline void gl_tex_bind(gl_texture t, int32_t unit) {
+    glActiveTexture((GLenum)(GL_TEXTURE0 + unit));
+    glBindTexture(GL_TEXTURE_2D, t.id);
+}
+
+static inline void gl_tex_destroy(gl_texture* t) {
+    if (!t || t->id == 0) return;
+    glDeleteTextures(1, &t->id);
+    t->id = 0;
+    t->width = t->height = 0;
+}
+
 
 #endif // GLANG_SDL_H
