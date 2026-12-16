@@ -177,8 +177,8 @@ python glangc.py examples\cube_demo.gl
 
 ### Hardware-Accelerated OpenGL Triangle (`SDL3`)
 ```powershell
-python glangc.py examples/triangle_demo.gl
-./examples/triangle_demo.exe
+python glangc.py examples\triangle_demo.gl
+.\examples\triangle_demo.exe
 ```
 
 ### CPU Software Sphere Raytracer
