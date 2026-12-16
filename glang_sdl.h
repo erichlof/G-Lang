@@ -41,7 +41,9 @@ typedef void   (APIENTRY *PFNGLBUFFERSUBDATAPROC)(GLenum, GLintptr, GLsizeiptr, 
 typedef void   (APIENTRY *PFNGLDELETEVERTEXARRAYSPROC)(GLsizei, const GLuint*);
 typedef void   (APIENTRY *PFNGLDELETEBUFFERSPROC)(GLsizei, const GLuint*);
 typedef void   (APIENTRY *PFNGLGENERATEMIPMAPPROC)(GLenum);
+typedef void (APIENTRY *PFNGLACTIVETEXTUREPROC)(GLenum);
 
+static PFNGLACTIVETEXTUREPROC 			gl_active_texture_ptr;
 static PFNGLCREATESHADERPROC            glCreateShader;
 static PFNGLSHADERSOURCEPROC            glShaderSource;
 static PFNGLCOMPILESHADERPROC           glCompileShader;
@@ -101,6 +103,7 @@ static inline void gl_sdl_load_procs(void) {
     LOAD_SDL_GL(glDeleteVertexArrays,      PFNGLDELETEVERTEXARRAYSPROC);
     LOAD_SDL_GL(glDeleteBuffers,           PFNGLDELETEBUFFERSPROC);
     LOAD_SDL_GL(glGenerateMipmap,          PFNGLGENERATEMIPMAPPROC);
+    gl_active_texture_ptr = (PFNGLACTIVETEXTUREPROC)SDL_GL_GetProcAddress("glActiveTexture");
 
     #undef LOAD_SDL_GL
 }
@@ -640,7 +643,7 @@ static inline gl_texture gl_tex_load_bmp(const char* path, bool filter_linear) {
 }
 
 static inline void gl_tex_bind(gl_texture t, int32_t unit) {
-    glActiveTexture((GLenum)(GL_TEXTURE0 + unit));
+    if (gl_active_texture_ptr) gl_active_texture_ptr((GLenum)(GL_TEXTURE0 + unit));
     glBindTexture(GL_TEXTURE_2D, t.id);
 }
 
