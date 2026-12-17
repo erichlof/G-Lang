@@ -632,7 +632,8 @@ TYPE_MAP = {
 	"mat4": "mat4",
 	"Shader": "gl_shader",
 	"Mesh": "gl_mesh",
-	"Texture": "gl_texture"
+	"Texture": "gl_texture",
+	"Sound": "gl_sound"
 }
 
 SWIZZLE_MAP = {
@@ -1380,6 +1381,17 @@ class C99CodeGen:
 					if method == "destroy":
 						expr.inferred_type = "void"
 						return f"gl_tex_destroy(&({obj_name}))"
+				
+				if obj_type == "Sound":
+					if method in ("play", "loop", "update", "stop", "pause", "resume", "destroy"):
+						expr.inferred_type = "void"
+						return f"gl_sound_{method}(&({obj_name}))"
+					if method == "set_volume":
+						expr.inferred_type = "void"
+						return f"gl_sound_set_volume({obj_name}, {arg_codes[0]})"
+					if method == "set_pitch":
+						expr.inferred_type = "void"
+						return f"gl_sound_set_pitch({obj_name}, {arg_codes[0]})"
 
 			if fn in ("float", "int", "uint", "bool"):
 				expr.inferred_type = fn
