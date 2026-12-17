@@ -168,7 +168,7 @@ typedef struct {
 } gl_sdl_app;
 
 static inline uint64_t gl_win_open(const char* title, int32_t width, int32_t height) {
-	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
+	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
 		fprintf(stderr, "SDL3 Init Error: %s\n", SDL_GetError());
 		return 0;
 	}
@@ -654,5 +654,138 @@ static inline void gl_tex_destroy(gl_texture* t) {
     t->width = t->height = 0;
 }
 
+/* =========================================================================
+ * 5. SDL3 AUDIO STREAM & SOUND EFFECT PLAYBACK HELPERS
+ * ========================================================================= */
+
+typedef struct {
+    SDL_AudioStream* stream;
+    uint8_t*         data;
+    uint32_t         byte_len;
+    bool             owns_sdl_buf;
+    bool             looping;
+} gl_sound;
+
+static inline bool gl_audio_init(void) {
+    if (SDL_WasInit(SDL_INIT_AUDIO)) return true;
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        fprintf(stderr, "SDL3 Audio Init Error: %s\n", SDL_GetError());
+        return false;
+    }
+    return true;
+}
+
+static inline gl_sound gl_sound_load(const char* path) {
+    gl_sound s = {0};
+    gl_audio_init();
+
+    SDL_AudioSpec spec;
+    if (!SDL_LoadWAV(path, &spec, &s.data, &s.byte_len)) {
+        fprintf(stderr, "SDL_LoadWAV Error (%s): %s\n", path, SDL_GetError());
+        return s;
+    }
+    s.owns_sdl_buf = true;
+
+    s.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+    if (!s.stream) {
+        fprintf(stderr, "SDL_OpenAudioDeviceStream Error: %s\n", SDL_GetError());
+        SDL_free(s.data);
+        s.data = NULL;
+        s.byte_len = 0;
+        return s;
+    }
+    return s;
+}
+
+static inline gl_sound gl_sound_create_pcm(gl_slice_float samples, int32_t sample_rate, int32_t channels) {
+    gl_sound s = {0};
+    if (!samples.data || samples.len == 0 || sample_rate <= 0 || channels <= 0) return s;
+    gl_audio_init();
+
+    SDL_AudioSpec spec;
+    spec.format   = SDL_AUDIO_F32;
+    spec.channels = channels;
+    spec.freq     = sample_rate;
+
+    s.byte_len = (uint32_t)(samples.len * sizeof(float));
+    s.data = (uint8_t*)malloc(s.byte_len);
+    if (!s.data) return s;
+    memcpy(s.data, samples.data, s.byte_len);
+    s.owns_sdl_buf = false;
+
+    s.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+    if (!s.stream) {
+        fprintf(stderr, "SDL_OpenAudioDeviceStream Error: %s\n", SDL_GetError());
+        free(s.data);
+        s.data = NULL;
+        s.byte_len = 0;
+        return s;
+    }
+    return s;
+}
+
+static inline void gl_sound_play(gl_sound* s) {
+    if (!s || !s->stream || !s->data || s->byte_len == 0) return;
+    s->looping = false;
+    SDL_ClearAudioStream(s->stream);
+    SDL_PutAudioStreamData(s->stream, s->data, (int)s->byte_len);
+    SDL_FlushAudioStream(s->stream);
+    SDL_ResumeAudioStreamDevice(s->stream);
+}
+
+static inline void gl_sound_loop(gl_sound* s) {
+    if (!s || !s->stream || !s->data || s->byte_len == 0) return;
+    s->looping = true;
+    SDL_ClearAudioStream(s->stream);
+    SDL_PutAudioStreamData(s->stream, s->data, (int)s->byte_len);
+    SDL_PutAudioStreamData(s->stream, s->data, (int)s->byte_len);
+    SDL_ResumeAudioStreamDevice(s->stream);
+}
+
+static inline void gl_sound_update(gl_sound* s) {
+    if (!s || !s->stream || !s->looping || !s->data || s->byte_len == 0) return;
+    int queued = SDL_GetAudioStreamQueued(s->stream);
+    if (queued >= 0 && queued < (int)s->byte_len) {
+        SDL_PutAudioStreamData(s->stream, s->data, (int)s->byte_len);
+    }
+}
+
+static inline void gl_sound_stop(gl_sound* s) {
+    if (!s || !s->stream) return;
+    s->looping = false;
+    SDL_PauseAudioStreamDevice(s->stream);
+    SDL_ClearAudioStream(s->stream);
+}
+
+static inline void gl_sound_pause(gl_sound* s) {
+    if (s && s->stream) SDL_PauseAudioStreamDevice(s->stream);
+}
+
+static inline void gl_sound_resume(gl_sound* s) {
+    if (s && s->stream) SDL_ResumeAudioStreamDevice(s->stream);
+}
+
+static inline void gl_sound_set_volume(gl_sound s, float gain) {
+    if (s.stream) SDL_SetAudioStreamGain(s.stream, gain);
+}
+
+static inline void gl_sound_set_pitch(gl_sound s, float ratio) {
+    if (s.stream && ratio > 0.01f) SDL_SetAudioStreamFrequencyRatio(s.stream, ratio);
+}
+
+static inline void gl_sound_destroy(gl_sound* s) {
+    if (!s) return;
+    if (s->stream) {
+        SDL_DestroyAudioStream(s->stream);
+        s->stream = NULL;
+    }
+    if (s->data) {
+        if (s->owns_sdl_buf) SDL_free(s->data);
+        else free(s->data);
+        s->data = NULL;
+    }
+    s->byte_len = 0;
+    s->looping = false;
+}
 
 #endif // GLANG_SDL_H
