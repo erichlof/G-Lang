@@ -601,7 +601,11 @@ static inline gl_texture gl_tex_create_rgba(gl_slice_uint pixels, int32_t width,
 }
 
 #if defined(__has_include)
-#  if __has_include("stb_image.h")
+#  if __has_include("third_party/stb_image.h")
+#    define GLANG_HAS_STB_IMAGE 1
+#    define STB_IMAGE_IMPLEMENTATION
+#    include "third_party/stb_image.h"
+#  elif __has_include("stb_image.h")
 #    define GLANG_HAS_STB_IMAGE 1
 #    define STB_IMAGE_IMPLEMENTATION
 #    include "stb_image.h"
@@ -676,12 +680,19 @@ static inline bool gl_audio_init(void) {
 }
 
 #if defined(__has_include)
-#  if __has_include("dr_mp3.h")
+#  if __has_include("third_party/dr_mp3.h")
+#    define GLANG_HAS_DR_MP3 1
+#    define DR_MP3_IMPLEMENTATION
+#    include "third_party/dr_mp3.h"
+#  elif __has_include("dr_mp3.h")
 #    define GLANG_HAS_DR_MP3 1
 #    define DR_MP3_IMPLEMENTATION
 #    include "dr_mp3.h"
 #  endif
-#  if __has_include("stb_vorbis.c")
+#  if __has_include("third_party/stb_vorbis.c")
+#    define GLANG_HAS_STB_VORBIS 1
+#    include "third_party/stb_vorbis.c"
+#  elif __has_include("stb_vorbis.c")
 #    define GLANG_HAS_STB_VORBIS 1
 #    include "stb_vorbis.c"
 #  endif
@@ -876,12 +887,20 @@ static inline void gl_sound_destroy(gl_sound* s) {
  * ========================================================================= */
 
 #if defined(__has_include)
-#  if __has_include("fast_obj.h")
+#  if __has_include("third_party/fast_obj.h")
+#    define GLANG_HAS_FAST_OBJ 1
+#    define FAST_OBJ_IMPLEMENTATION
+#    include "third_party/fast_obj.h"
+#  elif __has_include("fast_obj.h")
 #    define GLANG_HAS_FAST_OBJ 1
 #    define FAST_OBJ_IMPLEMENTATION
 #    include "fast_obj.h"
 #  endif
-#  if __has_include("cgltf.h")
+#  if __has_include("third_party/cgltf.h")
+#    define GLANG_HAS_CGLTF 1
+#    define CGLTF_IMPLEMENTATION
+#    include "third_party/cgltf.h"
+#  elif __has_include("cgltf.h")
 #    define GLANG_HAS_CGLTF 1
 #    define CGLTF_IMPLEMENTATION
 #    include "cgltf.h"
