@@ -703,6 +703,33 @@ static inline bool gl_str_ends_with_ci(const char* str, const char* ext) {
     return true;
 }
 
+static inline gl_sound gl_sound_create_pcm(gl_slice_float samples, int32_t sample_rate, int32_t channels) {
+    gl_sound s = {0};
+    if (!samples.data || samples.len == 0 || sample_rate <= 0 || channels <= 0) return s;
+    gl_audio_init();
+
+    SDL_AudioSpec spec;
+    spec.format   = SDL_AUDIO_F32;
+    spec.channels = channels;
+    spec.freq     = sample_rate;
+
+    s.byte_len = (uint32_t)(samples.len * sizeof(float));
+    s.data = (uint8_t*)malloc(s.byte_len);
+    if (!s.data) return s;
+    memcpy(s.data, samples.data, s.byte_len);
+    s.owns_sdl_buf = false;
+
+    s.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+    if (!s.stream) {
+        fprintf(stderr, "SDL_OpenAudioDeviceStream Error: %s\n", SDL_GetError());
+        free(s.data);
+        s.data = NULL;
+        s.byte_len = 0;
+        return s;
+    }
+    return s;
+}
+
 static inline gl_sound gl_sound_load(const char* path) {
     gl_sound s = {0};
     gl_audio_init();
@@ -769,34 +796,6 @@ static inline gl_sound gl_sound_load(const char* path) {
     if (!s.stream) {
         fprintf(stderr, "SDL_OpenAudioDeviceStream Error: %s\n", SDL_GetError());
         SDL_free(s.data);
-        s.data = NULL;
-        s.byte_len = 0;
-        return s;
-    }
-    return s;
-}
-
-
-static inline gl_sound gl_sound_create_pcm(gl_slice_float samples, int32_t sample_rate, int32_t channels) {
-    gl_sound s = {0};
-    if (!samples.data || samples.len == 0 || sample_rate <= 0 || channels <= 0) return s;
-    gl_audio_init();
-
-    SDL_AudioSpec spec;
-    spec.format   = SDL_AUDIO_F32;
-    spec.channels = channels;
-    spec.freq     = sample_rate;
-
-    s.byte_len = (uint32_t)(samples.len * sizeof(float));
-    s.data = (uint8_t*)malloc(s.byte_len);
-    if (!s.data) return s;
-    memcpy(s.data, samples.data, s.byte_len);
-    s.owns_sdl_buf = false;
-
-    s.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
-    if (!s.stream) {
-        fprintf(stderr, "SDL_OpenAudioDeviceStream Error: %s\n", SDL_GetError());
-        free(s.data);
         s.data = NULL;
         s.byte_len = 0;
         return s;
