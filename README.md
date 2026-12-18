@@ -135,7 +135,7 @@ quad.draw();
 ```
 
 ### 5. SDL3 Audio Streams & Procedural Sound (`glang_sdl.h`)
-Load `.wav` files or synthesize normalized `[-1.0, 1.0]` PCM sound effects directly on the Data Stack (`stack float[]`) and play them back via SDL3's `SDL_AudioStream` with pitch, volume, and seamless looping controls:
+Load `.wav` files out of the box—plus optional single-header `dr_mp3.h` (`.mp3`) and `stb_vorbis.c` (`.ogg`) auto-detection with zero extra DLLs—or synthesize normalized `[-1.0, 1.0]` PCM sound effects directly on the Data Stack (`stack float[]`) and play them back via SDL3's `SDL_AudioStream` with pitch, volume, and seamless looping controls:
 
 ```glsl
 Sound sfx = gl_sound_create_pcm(samples, 44100, 1);
@@ -219,7 +219,7 @@ python glangc.py examples\math_test.gl
 - [x] SDL3 keyboard, mouse, wheel, and gamepad input bindings (`glang_sdl.h`)
 - [x] Cross-platform build driver in `glangc.py` for Windows, macOS, Linux, and Web (`--web` via Emscripten)
 - [x] Custom `stack` vertex/index buffer mesh & texture upload helpers (`glang_sdl.h` + `stb_image.h` auto-support)
-- [x] SDL3 audio stream & sound effect playback helpers (`glang_sdl.h`)
+- [x] SDL3 audio stream & sound effect playback helpers (`glang_sdl.h` + `.wav` / `dr_mp3.h` / `stb_vorbis.c` auto-support)
 
 ---
 
