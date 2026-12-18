@@ -867,4 +867,204 @@ static inline void gl_sound_destroy(gl_sound* s) {
     s->looping = false;
 }
 
+/* =========================================================================
+ * 6. 3D MODEL LOADING (.OBJ via fast_obj.h & .GLB/.GLTF via cgltf.h)
+ *    Standard interleaved layout (stride = 8 floats):
+ *      layout(location = 0) vec3 aPos    (offset 0)
+ *      layout(location = 1) vec3 aNormal (offset 3)
+ *      layout(location = 2) vec2 aUV     (offset 6)
+ * ========================================================================= */
+
+#if defined(__has_include)
+#  if __has_include("fast_obj.h")
+#    define GLANG_HAS_FAST_OBJ 1
+#    define FAST_OBJ_IMPLEMENTATION
+#    include "fast_obj.h"
+#  endif
+#  if __has_include("cgltf.h")
+#    define GLANG_HAS_CGLTF 1
+#    define CGLTF_IMPLEMENTATION
+#    include "cgltf.h"
+#  endif
+#endif
+
+static inline gl_mesh gl_mesh_load_obj(const char* path) {
+    gl_mesh out = {0};
+#ifdef GLANG_HAS_FAST_OBJ
+    fastObjMesh* obj = fast_obj_read(path);
+    if (!obj) {
+        fprintf(stderr, "fast_obj Error (%s): Failed to read OBJ file\n", path);
+        return out;
+    }
+
+    size_t tri_verts = 0;
+    for (unsigned int f = 0; f < obj->face_count; ++f) {
+        unsigned int fv = obj->face_vertices[f];
+        if (fv >= 3) tri_verts += (size_t)(fv - 2) * 3;
+    }
+
+    if (tri_verts == 0) {
+        fast_obj_destroy(obj);
+        return out;
+    }
+
+    float* buf = (float*)malloc(tri_verts * 8 * sizeof(float));
+    if (!buf) {
+        fast_obj_destroy(obj);
+        return out;
+    }
+
+    size_t dst = 0;
+    size_t idx_offset = 0;
+    for (unsigned int f = 0; f < obj->face_count; ++f) {
+        unsigned int fv = obj->face_vertices[f];
+        for (unsigned int k = 1; k + 1 < fv; ++k) {
+            unsigned int corner[3] = { 0, k, k + 1 };
+            for (int c = 0; c < 3; ++c) {
+                fastObjIndex idx = obj->indices[idx_offset + corner[c]];
+                float px = 0.0f, py = 0.0f, pz = 0.0f;
+                float nx = 0.0f, ny = 1.0f, nz = 0.0f;
+                float u  = 0.0f, v  = 0.0f;
+                if (idx.p > 0) {
+                    px = obj->positions[idx.p * 3 + 0];
+                    py = obj->positions[idx.p * 3 + 1];
+                    pz = obj->positions[idx.p * 3 + 2];
+                }
+                if (idx.n > 0) {
+                    nx = obj->normals[idx.n * 3 + 0];
+                    ny = obj->normals[idx.n * 3 + 1];
+                    nz = obj->normals[idx.n * 3 + 2];
+                }
+                if (idx.t > 0) {
+                    u = obj->texcoords[idx.t * 2 + 0];
+                    v = obj->texcoords[idx.t * 2 + 1];
+                }
+                buf[dst++] = px; buf[dst++] = py; buf[dst++] = pz;
+                buf[dst++] = nx; buf[dst++] = ny; buf[dst++] = nz;
+                buf[dst++] = u;  buf[dst++] = v;
+            }
+        }
+        idx_offset += fv;
+    }
+
+    fast_obj_destroy(obj);
+
+    gl_slice_float vslice = { buf, tri_verts * 8 };
+    gl_slice_uint  islice = { NULL, 0 };
+    out = gl_mesh_create(vslice, 8, islice);
+    gl_mesh_layout(out, 0, 3, 0);
+    gl_mesh_layout(out, 1, 3, 3);
+    gl_mesh_layout(out, 2, 2, 6);
+    free(buf);
+    return out;
+#else
+    fprintf(stderr, "gl_mesh_load Error (%s): Drop fast_obj.h into repo root for .obj support\n", path);
+    return out;
+#endif
+}
+
+static inline gl_mesh gl_mesh_load_gltf(const char* path) {
+    gl_mesh out = {0};
+#ifdef GLANG_HAS_CGLTF
+    cgltf_options opts;
+    memset(&opts, 0, sizeof(opts));
+    cgltf_data* data = NULL;
+    if (cgltf_parse_file(&opts, path, &data) != cgltf_result_success) {
+        fprintf(stderr, "cgltf Error (%s): Failed to parse glTF/GLB\n", path);
+        return out;
+    }
+    if (cgltf_load_buffers(&opts, data, path) != cgltf_result_success) {
+        fprintf(stderr, "cgltf Error (%s): Failed to load buffers\n", path);
+        cgltf_free(data);
+        return out;
+    }
+
+    size_t total_verts = 0;
+    for (size_t m = 0; m < data->meshes_count; ++m) {
+        for (size_t p = 0; p < data->meshes[m].primitives_count; ++p) {
+            cgltf_primitive* prim = &data->meshes[m].primitives[p];
+            if (prim->type != cgltf_primitive_type_triangles) continue;
+            if (prim->indices) {
+                total_verts += prim->indices->count;
+            } else {
+                for (size_t a = 0; a < prim->attributes_count; ++a) {
+                    if (prim->attributes[a].type == cgltf_attribute_type_position) {
+                        total_verts += prim->attributes[a].data->count;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    if (total_verts == 0) {
+        cgltf_free(data);
+        return out;
+    }
+
+    float* buf = (float*)malloc(total_verts * 8 * sizeof(float));
+    if (!buf) {
+        cgltf_free(data);
+        return out;
+    }
+
+    size_t dst = 0;
+    for (size_t m = 0; m < data->meshes_count; ++m) {
+        for (size_t p = 0; p < data->meshes[m].primitives_count; ++p) {
+            cgltf_primitive* prim = &data->meshes[m].primitives[p];
+            if (prim->type != cgltf_primitive_type_triangles) continue;
+
+            cgltf_accessor* pos_acc = NULL;
+            cgltf_accessor* nrm_acc = NULL;
+            cgltf_accessor* uv_acc  = NULL;
+            for (size_t a = 0; a < prim->attributes_count; ++a) {
+                if (prim->attributes[a].type == cgltf_attribute_type_position)
+                    pos_acc = prim->attributes[a].data;
+                else if (prim->attributes[a].type == cgltf_attribute_type_normal)
+                    nrm_acc = prim->attributes[a].data;
+                else if (prim->attributes[a].type == cgltf_attribute_type_texcoord && prim->attributes[a].index == 0)
+                    uv_acc = prim->attributes[a].data;
+            }
+            if (!pos_acc) continue;
+
+            size_t count = prim->indices ? prim->indices->count : pos_acc->count;
+            for (size_t i = 0; i < count; ++i) {
+                size_t vi = prim->indices ? cgltf_accessor_read_index(prim->indices, i) : i;
+                float pos[3] = {0.0f, 0.0f, 0.0f};
+                float nrm[3] = {0.0f, 1.0f, 0.0f};
+                float uv[2]  = {0.0f, 0.0f};
+                cgltf_accessor_read_float(pos_acc, vi, pos, 3);
+                if (nrm_acc) cgltf_accessor_read_float(nrm_acc, vi, nrm, 3);
+                if (uv_acc)  cgltf_accessor_read_float(uv_acc,  vi, uv,  2);
+
+                buf[dst++] = pos[0]; buf[dst++] = pos[1]; buf[dst++] = pos[2];
+                buf[dst++] = nrm[0]; buf[dst++] = nrm[1]; buf[dst++] = nrm[2];
+                buf[dst++] = uv[0];  buf[dst++] = uv[1];
+            }
+        }
+    }
+
+    cgltf_free(data);
+
+    gl_slice_float vslice = { buf, dst };
+    gl_slice_uint  islice = { NULL, 0 };
+    out = gl_mesh_create(vslice, 8, islice);
+    gl_mesh_layout(out, 0, 3, 0);
+    gl_mesh_layout(out, 1, 3, 3);
+    gl_mesh_layout(out, 2, 2, 6);
+    free(buf);
+    return out;
+#else
+    fprintf(stderr, "gl_mesh_load Error (%s): Drop cgltf.h into repo root for .glb/.gltf support\n", path);
+    return out;
+#endif
+}
+
+static inline gl_mesh gl_mesh_load(const char* path) {
+    if (gl_str_ends_with_ci(path, ".glb") || gl_str_ends_with_ci(path, ".gltf")) {
+        return gl_mesh_load_gltf(path);
+    }
+    return gl_mesh_load_obj(path);
+}
+
 #endif // GLANG_SDL_H
