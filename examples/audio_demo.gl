@@ -1,0 +1,129 @@
+extern int printf(string fmt, ...);
+extern uint64 gl_win_open(string title, int width, int height);
+extern bool gl_win_poll(uint64 win);
+extern void gl_win_swap(uint64 win);
+extern float gl_get_time(uint64 win);
+extern bool gl_key_pressed(uint64 win, int scancode);
+extern void gl_clear(vec3 color);
+extern Sound gl_sound_create_pcm(link float[] samples, int sample_rate, int channels);
+
+int main(string[] args) {
+	uint64 win = gl_win_open("G-Lang SDL3 Audio Demo (1: Laser | 2: Coin | 3: Boom | 4: Loop Drone | S: Stop)", 900, 420);
+	if (win == 0u) {
+		return 1;
+	}
+
+	int rate = 44100;
+	float two_pi = 6.2831853;
+
+	// 1. Synthesize Laser Pew (0.25s downward frequency sweep)
+	int laser_len = 11025;
+	stack float laser_buf[11025];
+	float phase = 0.0;
+	for (int i = 0; i < laser_len; i++) {
+		float t = float(i) / float(laser_len);
+		float freq = mix(920.0, 140.0, t * t);
+		float env = (1.0 - t) * (1.0 - t);
+		phase += two_pi * freq / float(rate);
+		float wave = sin(phase) + 0.35 * sin(phase * 2.0);
+		laser_buf.push(clamp(wave * env * 0.45, -1.0, 1.0));
+	}
+	Sound sfx_laser = gl_sound_create_pcm(laser_buf, rate, 1);
+
+	// 2. Synthesize Retro Coin Pickup (0.22s two-tone B5 -> E6 arpeggio)
+	int coin_len = 9702;
+	stack float coin_buf[9702];
+	phase = 0.0;
+	for (int i = 0; i < coin_len; i++) {
+		float t = float(i) / float(coin_len);
+		float freq = (t < 0.32) ? 987.77 : 1318.51;
+		float env = smoothstep(0.0, 0.03, t) * (1.0 - t);
+		phase += two_pi * freq / float(rate);
+		float sq = (sin(phase) >= 0.0) ? 1.0 : -1.0;
+		coin_buf.push(sq * env * 0.25);
+	}
+	Sound sfx_coin = gl_sound_create_pcm(coin_buf, rate, 1);
+
+	// 3. Synthesize Explosion / Impact (0.55s deterministic hash noise + low sub-bass)
+	int boom_len = 24255;
+	stack float boom_buf[24255];
+	float sub_phase = 0.0;
+	for (int i = 0; i < boom_len; i++) {
+		float t = float(i) / float(boom_len);
+		float env = pow(1.0 - t, 2.2);
+		// Fast shader-style white noise hash
+		float n = fract(sin(float(i) * 12.9898) * 43758.5453) * 2.0 - 1.0;
+		sub_phase += two_pi * mix(85.0, 28.0, t) / float(rate);
+		float sub = sin(sub_phase);
+		boom_buf.push((n * 0.65 + sub * 0.55) * env * 0.55);
+	}
+	Sound sfx_boom = gl_sound_create_pcm(boom_buf, rate, 1);
+
+	// 4. Synthesize Seamless Ambient Pad Loop (1.0s C-major harmonic chord)
+	int pad_len = 44100;
+	stack float pad_buf[44100];
+	for (int i = 0; i < pad_len; i++) {
+		float t = float(i) / float(rate);
+		// Integer multiples of 1 Hz guarantee seamless wrap-around at 1.0s
+		float c3 = sin(two_pi * 131.0 * t);
+		float g3 = sin(two_pi * 196.0 * t) * 0.6;
+		float e4 = sin(two_pi * 330.0 * t) * 0.45;
+		float b4 = sin(two_pi * 494.0 * t) * 0.25;
+		pad_buf.push((c3 + g3 + e4 + b4) * 0.14);
+	}
+	Sound sfx_pad = gl_sound_create_pcm(pad_buf, rate, 1);
+	sfx_pad.set_volume(0.75);
+
+	printf("Controls:\n");
+	printf("  [1] : Play Laser SFX (with random pitch variation)\n");
+	printf("  [2] : Play Coin SFX\n");
+	printf("  [3] : Play Explosion SFX\n");
+	printf("  [4] : Start Looping Ambient Chord\n");
+	printf("  [S] : Stop Loop\n");
+	printf("  [ESC] : Quit\n");
+
+	vec3 bg = vec3(0.08, 0.09, 0.13);
+	int shot_count = 0;
+
+	while (gl_win_poll(win)) {
+		float time = gl_get_time(win);
+
+		// Keep looping stream topped up
+		sfx_pad.update();
+
+		if (gl_key_pressed(win, GL_KEY_1)) {
+			shot_count++;
+			float pitch = 0.88 + 0.24 * fract(float(shot_count) * 0.6180339);
+			sfx_laser.set_pitch(pitch);
+			sfx_laser.play();
+			bg = vec3(0.45, 0.12, 0.20);
+		}
+		if (gl_key_pressed(win, GL_KEY_2)) {
+			sfx_coin.play();
+			bg = vec3(0.45, 0.36, 0.08);
+		}
+		if (gl_key_pressed(win, GL_KEY_3)) {
+			sfx_boom.play();
+			bg = vec3(0.50, 0.20, 0.06);
+		}
+		if (gl_key_pressed(win, GL_KEY_4)) {
+			sfx_pad.loop();
+			bg = vec3(0.10, 0.32, 0.42);
+		}
+		if (gl_key_pressed(win, GL_KEY_S)) {
+			sfx_pad.stop();
+			bg = vec3(0.14, 0.14, 0.18);
+		}
+
+		// Smoothly fade background flash back to dark slate
+		bg = mix(bg, vec3(0.08, 0.09, 0.13), 0.06);
+		gl_clear(bg);
+		gl_win_swap(win);
+	}
+
+	sfx_laser.destroy();
+	sfx_coin.destroy();
+	sfx_boom.destroy();
+	sfx_pad.destroy();
+	return 0;
+}
