@@ -144,6 +144,18 @@ sfx.set_pitch(1.1);
 sfx.play();
 ```
 
+### 6. 3D Model Loading (`.obj`, `.glb`, `.gltf`) (`glang_sdl.h`)
+Load Wavefront `.obj` models (via optional single-header `fast_obj.h`) or Khronos `.glb`/`.gltf` 2.0 scenes (via optional single-header `cgltf.h`) directly into a GPU `Mesh` with pre-configured interleaved vertex attributes (`location = 0` `vec3 aPos`, `location = 1` `vec3 aNormal`, `location = 2` `vec2 aUV`):
+
+```glsl
+extern Mesh gl_mesh_load(string path);
+
+Mesh model = gl_mesh_load("assets/spaceship.glb"); // or "assets/teapot.obj"
+model.draw();
+model.destroy();
+```
+
+
 ---
 
 ## Setup & Installation
@@ -220,6 +232,7 @@ python glangc.py examples\math_test.gl
 - [x] Cross-platform build driver in `glangc.py` for Windows, macOS, Linux, and Web (`--web` via Emscripten)
 - [x] Custom `stack` vertex/index buffer mesh & texture upload helpers (`glang_sdl.h` + `stb_image.h` auto-support)
 - [x] SDL3 audio stream & sound effect playback helpers (`glang_sdl.h` + `.wav` / `dr_mp3.h` / `stb_vorbis.c` auto-support)
+- [x] 3D model loading (`glang_sdl.h` + `fast_obj.h` `.obj` / `cgltf.h` `.glb` & `.gltf` auto-support)
 
 ---
 
