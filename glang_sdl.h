@@ -675,9 +675,88 @@ static inline bool gl_audio_init(void) {
     return true;
 }
 
+#if defined(__has_include)
+#  if __has_include("dr_mp3.h")
+#    define GLANG_HAS_DR_MP3 1
+#    define DR_MP3_IMPLEMENTATION
+#    include "dr_mp3.h"
+#  endif
+#  if __has_include("stb_vorbis.c")
+#    define GLANG_HAS_STB_VORBIS 1
+#    include "stb_vorbis.c"
+#  endif
+#endif
+
+static inline bool gl_str_ends_with_ci(const char* str, const char* ext) {
+    if (!str || !ext) return false;
+    size_t slen = strlen(str);
+    size_t elen = strlen(ext);
+    if (slen < elen) return false;
+    const char* tail = str + (slen - elen);
+    for (size_t i = 0; i < elen; ++i) {
+        char a = tail[i];
+        char b = ext[i];
+        if (a >= 'A' && a <= 'Z') a += ('a' - 'A');
+        if (b >= 'A' && b <= 'Z') b += ('a' - 'A');
+        if (a != b) return false;
+    }
+    return true;
+}
+
 static inline gl_sound gl_sound_load(const char* path) {
     gl_sound s = {0};
     gl_audio_init();
+
+    if (gl_str_ends_with_ci(path, ".mp3")) {
+#ifdef GLANG_HAS_DR_MP3
+        drmp3_config cfg = {0};
+        drmp3_uint64 frame_count = 0;
+        float* pcm = drmp3_open_file_and_read_pcm_frames_f32(path, &cfg, &frame_count, NULL);
+        if (!pcm || frame_count == 0) {
+            fprintf(stderr, "dr_mp3 Error (%s): Failed to decode MP3\n", path);
+            if (pcm) drmp3_free(pcm, NULL);
+            return s;
+        }
+        gl_slice_float slice = { pcm, (size_t)(frame_count * cfg.channels) };
+        s = gl_sound_create_pcm(slice, (int32_t)cfg.sampleRate, (int32_t)cfg.channels);
+        drmp3_free(pcm, NULL);
+        return s;
+#else
+        fprintf(stderr, "gl_sound_load Error (%s): Drop dr_mp3.h into repo root for .mp3 support\n", path);
+        return s;
+#endif
+    }
+
+    if (gl_str_ends_with_ci(path, ".ogg")) {
+#ifdef GLANG_HAS_STB_VORBIS
+        int channels = 0, sample_rate = 0;
+        short* pcm16 = NULL;
+        int samples = stb_vorbis_decode_filename(path, &channels, &sample_rate, &pcm16);
+        if (samples <= 0 || !pcm16) {
+            fprintf(stderr, "stb_vorbis Error (%s): Failed to decode OGG\n", path);
+            if (pcm16) free(pcm16);
+            return s;
+        }
+        SDL_AudioSpec spec;
+        spec.format   = SDL_AUDIO_S16;
+        spec.channels = channels;
+        spec.freq     = sample_rate;
+        s.byte_len    = (uint32_t)((size_t)samples * (size_t)channels * sizeof(short));
+        s.data        = (uint8_t*)pcm16;
+        s.owns_sdl_buf = false;
+        s.stream      = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+        if (!s.stream) {
+            fprintf(stderr, "SDL_OpenAudioDeviceStream Error: %s\n", SDL_GetError());
+            free(s.data);
+            s.data = NULL;
+            s.byte_len = 0;
+        }
+        return s;
+#else
+        fprintf(stderr, "gl_sound_load Error (%s): Drop stb_vorbis.c into repo root for .ogg support\n", path);
+        return s;
+#endif
+    }
 
     SDL_AudioSpec spec;
     if (!SDL_LoadWAV(path, &spec, &s.data, &s.byte_len)) {
@@ -696,6 +775,7 @@ static inline gl_sound gl_sound_load(const char* path) {
     }
     return s;
 }
+
 
 static inline gl_sound gl_sound_create_pcm(gl_slice_float samples, int32_t sample_rate, int32_t channels) {
     gl_sound s = {0};
