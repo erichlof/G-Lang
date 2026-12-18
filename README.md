@@ -28,6 +28,7 @@ G-Lang/
 ├── examples/
 │   ├── textured_quad_demo.gl # Custom stack Mesh (VBO/EBO) & procedural RGBA Texture demo
 │   ├── cube_demo.gl          # Interactive 3D spinning cube with WASD/mouse orbit & zoom camera
+│   ├── audio_demo.gl         # Procedural Data Stack synthesizer & SDL3 AudioStream SFX demo
 │   ├── triangle_demo.gl      # Hardware-accelerated OpenGL 3.3 shader demo
 │   ├── sphere_tracer.gl      # CPU software raytracer
 │   └── math_test.gl          # Automated GLSL math, swizzle & matrix verification suite
@@ -133,6 +134,16 @@ prog.set("uTex", 0);
 quad.draw();
 ```
 
+### 5. SDL3 Audio Streams & Procedural Sound (`glang_sdl.h`)
+Load `.wav` files or synthesize normalized `[-1.0, 1.0]` PCM sound effects directly on the Data Stack (`stack float[]`) and play them back via SDL3's `SDL_AudioStream` with pitch, volume, and seamless looping controls:
+
+```glsl
+Sound sfx = gl_sound_create_pcm(samples, 44100, 1);
+sfx.set_volume(0.8);
+sfx.set_pitch(1.1);
+sfx.play();
+```
+
 ---
 
 ## Setup & Installation
@@ -175,6 +186,12 @@ python glangc.py examples\cube_demo.gl
 .\examples\cube_demo.exe
 ```
 
+### Procedural Audio Synthesizer & Sound Effects (`SDL3 AudioStream`)
+```powershell
+python glangc.py examples\audio_demo.gl
+.\examples\audio_demo.exe
+```
+
 ### Hardware-Accelerated OpenGL Triangle (`SDL3`)
 ```powershell
 python glangc.py examples\triangle_demo.gl
@@ -202,7 +219,7 @@ python glangc.py examples\math_test.gl
 - [x] SDL3 keyboard, mouse, wheel, and gamepad input bindings (`glang_sdl.h`)
 - [x] Cross-platform build driver in `glangc.py` for Windows, macOS, Linux, and Web (`--web` via Emscripten)
 - [x] Custom `stack` vertex/index buffer mesh & texture upload helpers (`glang_sdl.h` + `stb_image.h` auto-support)
-- [ ] SDL3 audio stream & sound effect playback helpers
+- [x] SDL3 audio stream & sound effect playback helpers (`glang_sdl.h`)
 
 ---
 
