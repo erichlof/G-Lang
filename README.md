@@ -25,6 +25,12 @@ G-Lang/
 ├── glang_sdl.h             # Cross-platform SDL3 windowing, keyboard/mouse/gamepad input & OpenGL 3.3 loader
 ├── glang_opengl.h          # Standalone Win32 OpenGL 3.3 backend
 ├── glang_win32.h           # Standalone Win32 GDI software framebuffer backend
+├── third_party/            # Bundled single-header C asset decoders (zero extra DLLs)
+│   ├── stb_image.h         # PNG, JPG, TGA, BMP, GIF, HDR image decoding
+│   ├── stb_vorbis.c        # OGG Vorbis audio decoding
+│   ├── dr_mp3.h            # MP3 audio decoding
+│   ├── fast_obj.h          # Wavefront .obj + .mtl 3D mesh loading
+│   └── cgltf.h             # Khronos .glb / .gltf 2.0 3D scene loading
 ├── examples/
 │   ├── textured_quad_demo.gl # Custom stack Mesh (VBO/EBO) & procedural RGBA Texture demo
 │   ├── cube_demo.gl          # Interactive 3D spinning cube with WASD/mouse orbit & zoom camera
@@ -121,7 +127,7 @@ shader CubeShader {
 ```
 
 ### 4. Custom Stack Meshes & Textures (`glang_sdl.h`)
-Build vertex/index buffers and RGBA textures directly on the Data Stack (`stack float[]`, `stack uint[]`) and upload them to OpenGL 3.3 without manual pointer math—plus optional single-header `stb_image.h` auto-detection for PNG/JPG loading alongside built-in BMP support:
+G-Lang's gl_tex_load() supports PNG, JPG, TGA, BMP, GIF, and HDR out of the box via the bundled third_party/stb_image.h - or you can build vertex/index buffers and RGBA textures directly on the Data Stack (`stack float[]`, `stack uint[]`) and upload them to OpenGL 3.3 without manual pointer math:
 
 ```glsl
 Mesh quad = gl_mesh_create(verts, 4, indices);
@@ -135,7 +141,7 @@ quad.draw();
 ```
 
 ### 5. SDL3 Audio Streams & Procedural Sound (`glang_sdl.h`)
-Load `.wav` files out of the box—plus optional single-header `dr_mp3.h` (`.mp3`) and `stb_vorbis.c` (`.ogg`) auto-detection with zero extra DLLs—or synthesize normalized `[-1.0, 1.0]` PCM sound effects directly on the Data Stack (`stack float[]`) and play them back via SDL3's `SDL_AudioStream` with pitch, volume, and seamless looping controls:
+G-Lang's gl_sound_load() supports WAV, MP3, and OGG out of the box via SDL3 and the bundled third_party/dr_mp3.h and third_party/stb_vorbis.c with zero extra DLLs — or you can synthesize normalized `[-1.0, 1.0]` PCM sound effects directly on the Data Stack (`stack float[]`) and play them back via SDL3's `SDL_AudioStream` with pitch, volume, and seamless looping controls:
 
 ```glsl
 Sound sfx = gl_sound_create_pcm(samples, 44100, 1);
@@ -145,7 +151,7 @@ sfx.play();
 ```
 
 ### 6. 3D Model Loading (`.obj`, `.glb`, `.gltf`) (`glang_sdl.h`)
-Load Wavefront `.obj` models (via optional single-header `fast_obj.h`) or Khronos `.glb`/`.gltf` 2.0 scenes (via optional single-header `cgltf.h`) directly into a GPU `Mesh` with pre-configured interleaved vertex attributes (`location = 0` `vec3 aPos`, `location = 1` `vec3 aNormal`, `location = 2` `vec2 aUV`):
+G-Lang's gl_mesh_load() loads Wavefront .obj and Khronos .glb / .gltf models out of the box via the bundled third_party/fast_obj.h and third_party/cgltf.h - your loaded models and scenes go directly into a GPU `Mesh` with pre-configured interleaved vertex attributes (`location = 0` `vec3 aPos`, `location = 1` `vec3 aNormal`, `location = 2` `vec2 aUV`):
 
 ```glsl
 extern Mesh gl_mesh_load(string path);
