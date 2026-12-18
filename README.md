@@ -236,9 +236,9 @@ python glangc.py examples\math_test.gl
 - [x] Full GLSL math & operator parity (`glang_math.h` + `glangc.py`) with `vec`/`ivec`/`uvec`/`bvec`, `mat2`/`mat3`/`mat4`, swizzles, and scalar-left/right operators
 - [x] SDL3 keyboard, mouse, wheel, and gamepad input bindings (`glang_sdl.h`)
 - [x] Cross-platform build driver in `glangc.py` for Windows, macOS, Linux, and Web (`--web` via Emscripten)
-- [x] Custom `stack` vertex/index buffer mesh & texture upload helpers (`glang_sdl.h` + `stb_image.h` auto-support)
-- [x] SDL3 audio stream & sound effect playback helpers (`glang_sdl.h` + `.wav` / `dr_mp3.h` / `stb_vorbis.c` auto-support)
-- [x] 3D model loading (`glang_sdl.h` + `fast_obj.h` `.obj` / `cgltf.h` `.glb` & `.gltf` auto-support)
+- [x] Custom `stack` vertex/index buffer mesh & texture upload helpers (`glang_sdl.h` + `third_party/stb_image.h`)
+- [x] SDL3 audio stream & sound effect playback helpers (`glang_sdl.h` + `.wav`, `third_party/dr_mp3.h`, `third_party/stb_vorbis.c`)
+- [x] 3D model loading (`glang_sdl.h` + `third_party/fast_obj.h` for `.obj` and `third_party/cgltf.h` for `.glb`/`.gltf`)
 
 ---
 
