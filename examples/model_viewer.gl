@@ -1,0 +1,171 @@
+extern int printf(string fmt, ...);
+extern uint64 gl_win_open(string title, int width, int height);
+extern bool gl_win_poll(uint64 win);
+extern void gl_win_swap(uint64 win);
+extern float gl_get_dt(uint64 win);
+extern ivec2 gl_win_size(uint64 win);
+extern bool gl_key_down(uint64 win, int scancode);
+extern bool gl_key_pressed(uint64 win, int scancode);
+extern vec2 gl_mouse_delta(uint64 win);
+extern vec2 gl_mouse_wheel(uint64 win);
+extern bool gl_mouse_down(uint64 win, int button);
+extern void gl_clear_depth(vec3 color);
+extern Mesh gl_mesh_load(string path);
+extern Texture gl_tex_load(string path, bool filter_linear);
+extern Sound gl_sound_load(string path);
+
+shader LitModelShader {
+	vertex {
+		#version 330 core
+		layout(location = 0) in vec3 aPos;
+		layout(location = 1) in vec3 aNormal;
+		layout(location = 2) in vec2 aUV;
+
+		uniform mat4 uMVP;
+		uniform mat4 uModel;
+
+		out vec3 vNormal;
+		out vec2 vUV;
+
+		void main() {
+			vNormal = mat3(uModel) * aNormal;
+			vUV = aUV;
+			gl_Position = uMVP * vec4(aPos, 1.0);
+		}
+	}
+	fragment {
+		#version 330 core
+		in vec3 vNormal;
+		in vec2 vUV;
+
+		uniform sampler2D uTex;
+		uniform vec3 uLightDir;
+
+		out vec4 FragColor;
+
+		void main() {
+			vec3 n = normalize(vNormal);
+			float diff = max(dot(n, normalize(uLightDir)), 0.0);
+			vec3 texCol = texture(uTex, vUV).rgb;
+			vec3 color = texCol * (0.28 + 0.72 * diff);
+			FragColor = vec4(color, 1.0);
+		}
+	}
+}
+
+int main(string[] args) {
+	uint64 win = gl_win_open("G-Lang 3D Asset & Audio Showcase (1/2: Model | T: Texture | Space: Spin)", 1024, 768);
+	if (win == 0u) return 1;
+
+	Shader prog = gl_shader_compile(LitModelShader);
+
+	// Load 3D models via cgltf.h (.glb) and fast_obj.h (.obj)
+	Mesh mesh_glb = gl_mesh_load("examples/assets/models/Duck.glb");
+	Mesh mesh_obj = gl_mesh_load("examples/assets/models/alien.obj");
+
+	// Load textures via stb_image.h (.png and .jpg)
+	Texture tex_png = gl_tex_load("examples/assets/images/uv-texture.png", true);
+	Texture tex_jpg = gl_tex_load("examples/assets/images/uv_grid.jpg", true);
+
+	// Load audio via dr_mp3.h (.mp3), stb_vorbis.c (.ogg), and SDL3 (.wav)
+	Sound sfx_mp3 = gl_sound_load("examples/assets/audio/Electronic_Chime.mp3");
+	Sound sfx_ogg = gl_sound_load("examples/assets/audio/phaseJump1.ogg");
+	Sound sfx_wav = gl_sound_load("examples/assets/audio/Pling.wav");
+
+	int active_model = 1;
+	int active_tex = 1;
+	float yaw = 0.6;
+	float pitch = 0.35;
+	float dist = 4.0;
+	float spin = 0.0;
+	bool paused = false;
+	vec3 target = vec3(0.0, 0.5, 0.0);
+    printf("Controls:\n");
+    printf("  - [1] / [2]        : Switch between Duck.glb and alien.obj\n");
+    printf("  - [T]              : Toggle between uv-texture.png and uv_grid.jpg\n");
+    printf("  - Left Mouse Drag  : Orbit camera\n");
+    printf("  - Mouse Wheel      : Zoom in/out\n");
+    printf("  - WASD / Arrows    : Pan target\n");
+    printf("  - [Space]          : Pause/Resume auto-spin\n");
+    printf("  - [ESC]            : Quit\n");
+
+    while (gl_win_poll(win)) {
+        float dt = gl_get_dt(win);
+        ivec2 sz = gl_win_size(win);
+        float aspect = float(sz.x) / max(float(sz.y), 1.0);
+
+        if (gl_key_pressed(win, GL_KEY_1)) {
+            active_model = 1;
+            sfx_mp3.play();
+            printf("Model: Duck.glb\n");
+        }
+        if (gl_key_pressed(win, GL_KEY_2)) {
+            active_model = 2;
+            sfx_ogg.play();
+            printf("Model: alien.obj\n");
+        }
+        if (gl_key_pressed(win, GL_KEY_T)) {
+            active_tex = (active_tex == 1) ? 2 : 1;
+            sfx_wav.play();
+            printf("Texture: %s\n", (active_tex == 1) ? "uv-texture.png" : "uv_grid.jpg");
+        }
+        if (gl_key_pressed(win, GL_KEY_SPACE)) {
+            paused = !paused;
+        }
+        if (!paused) {
+            spin += dt * 0.75;
+        }
+
+        if (gl_mouse_down(win, GL_MOUSE_LEFT)) {
+            vec2 md = gl_mouse_delta(win);
+            yaw -= md.x * 0.008;
+            pitch = clamp(pitch + md.y * 0.008, -1.45, 1.45);
+        }
+
+        vec2 wheel = gl_mouse_wheel(win);
+        if (abs(wheel.y) > 0.001) {
+            dist = clamp(dist - wheel.y * 0.4, 0.8, 20.0);
+        }
+
+        float pan = 2.5 * dt;
+        if (gl_key_down(win, GL_KEY_W) || gl_key_down(win, GL_KEY_UP))    target.y += pan;
+        if (gl_key_down(win, GL_KEY_S) || gl_key_down(win, GL_KEY_DOWN))  target.y -= pan;
+        if (gl_key_down(win, GL_KEY_A) || gl_key_down(win, GL_KEY_LEFT))  target.x -= pan;
+        if (gl_key_down(win, GL_KEY_D) || gl_key_down(win, GL_KEY_RIGHT)) target.x += pan;
+
+        vec3 eye = target + vec3(
+            dist * cos(pitch) * sin(yaw),
+            dist * sin(pitch),
+            dist * cos(pitch) * cos(yaw)
+        );
+
+        mat4 proj = perspective(radians(55.0), aspect, 0.1, 200.0);
+        mat4 view = lookAt(eye, target, vec3(0.0, 1.0, 0.0));
+        mat4 model = rotate(spin, vec3(0.0, 1.0, 0.0));
+        mat4 mvp = proj * view * model;
+
+        gl_clear_depth(vec3(0.09, 0.10, 0.14));
+        prog.use();
+        prog.set("uMVP", mvp);
+        prog.set("uModel", model);
+        prog.set("uLightDir", vec3(0.6, 1.0, 0.8));
+
+        if (active_tex == 1) tex_png.bind(0);
+        else tex_jpg.bind(0);
+        prog.set("uTex", 0);
+
+        if (active_model == 1) mesh_glb.draw();
+        else mesh_obj.draw();
+
+        gl_win_swap(win);
+    }
+
+    mesh_glb.destroy();
+    mesh_obj.destroy();
+    tex_png.destroy();
+    tex_jpg.destroy();
+    sfx_mp3.destroy();
+    sfx_ogg.destroy();
+    sfx_wav.destroy();
+    return 0;
+}
