@@ -1,171 +1,331 @@
-extern int printf(string fmt, ...);
-extern uint64 gl_win_open(string title, int width, int height);
-extern bool gl_win_poll(uint64 win);
-extern void gl_win_swap(uint64 win);
-extern float gl_get_dt(uint64 win);
-extern ivec2 gl_win_size(uint64 win);
-extern bool gl_key_down(uint64 win, int scancode);
-extern bool gl_key_pressed(uint64 win, int scancode);
-extern vec2 gl_mouse_delta(uint64 win);
-extern vec2 gl_mouse_wheel(uint64 win);
-extern bool gl_mouse_down(uint64 win, int button);
-extern void gl_clear_depth(vec3 color);
-extern Mesh gl_mesh_load(string path);
+// examples/model_viewer.gl (Part 1 of 2)
+// Interactive 3D Model Viewer (.glb & .obj) with 3-way Texture Toggle & Audio SFX
+
+#include "glang_sdl.h"
+#include "glang_math.h"
+
+// -----------------------------------------------------------------------------
+// External Runtime & SDL3 / OpenGL 3.3 Bindings
+// -----------------------------------------------------------------------------
+extern Window  gl_win_create(string title, int width, int height);
+extern bool    gl_win_should_close(Window win);
+extern void    gl_win_poll(Window win);
+extern void    gl_win_swap(Window win);
+extern void    gl_win_destroy(Window win);
+extern float   gl_get_dt(Window win);
+extern int     gl_win_width(Window win);
+extern int     gl_win_height(Window win);
+
+extern bool    gl_key_down(Window win, int key);
+extern bool    gl_key_pressed(Window win, int key);
+extern bool    gl_mouse_down(Window win, int button);
+extern vec2    gl_mouse_delta(Window win);
+extern vec2    gl_mouse_wheel(Window win);
+
+extern void    gl_clear_color(float r, float g, float b, float a);
+extern void    gl_clear(bool color_buf, bool depth_buf);
+extern void    gl_set_depth_test(bool enabled);
+extern void    gl_set_cull_face(bool enabled);
+
+// 11-float interleaved layout: 0: vec3 aPos, 1: vec3 aNormal, 2: vec2 aUV, 3: vec3 aColor
+extern Mesh    gl_mesh_load(string path);
+extern void    gl_mesh_draw(Mesh mesh);
+extern void    gl_mesh_destroy(Mesh mesh);
+
 extern Texture gl_tex_load(string path, bool filter_linear);
-extern Sound gl_sound_load(string path);
+extern Texture gl_tex_load_model(string path, bool filter_linear);
+extern void    gl_tex_bind(Texture tex, int slot);
+extern void    gl_tex_destroy(Texture tex);
 
-shader LitModelShader {
-	vertex {
-		#version 330 core
-		layout(location = 0) in vec3 aPos;
-		layout(location = 1) in vec3 aNormal;
-		layout(location = 2) in vec2 aUV;
+extern Sound   gl_sound_load(string path);
+extern void    gl_sound_play(Sound sfx);
+extern void    gl_sound_set_volume(Sound sfx, float vol);
+extern void    gl_sound_set_pitch(Sound sfx, float pitch);
+extern void    gl_sound_destroy(Sound sfx);
 
-		uniform mat4 uMVP;
-		uniform mat4 uModel;
+// -----------------------------------------------------------------------------
+// Inline 3D PBR-Lite / Studio Lit Shader
+// -----------------------------------------------------------------------------
+shader ModelShader {
+    vertex {
+        #version 330 core
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec3 aNormal;
+        layout(location = 2) in vec2 aUV;
+        layout(location = 3) in vec3 aColor;
 
-		out vec3 vNormal;
-		out vec2 vUV;
+        uniform mat4 uModel;
+        uniform mat4 uView;
+        uniform mat4 uProj;
 
-		void main() {
-			vNormal = mat3(uModel) * aNormal;
-			vUV = aUV;
-			gl_Position = uMVP * vec4(aPos, 1.0);
-		}
-	}
-	fragment {
-		#version 330 core
-		in vec3 vNormal;
-		in vec2 vUV;
+        out vec3 vWorldPos;
+        out vec3 vNormal;
+        out vec2 vUV;
+        out vec3 vColor;
 
-		uniform sampler2D uTex;
-		uniform vec3 uLightDir;
+        void main() {
+            vec4 worldPos = uModel * vec4(aPos, 1.0);
+            vWorldPos = worldPos.xyz;
+            // Transform normal to world space (assumes uniform scale)
+            vNormal = normalize(mat3(uModel) * aNormal);
+            vUV = aUV;
+            vColor = aColor;
+            gl_Position = uProj * uView * worldPos;
+        }
+    }
 
-		out vec4 FragColor;
+    fragment {
+        #version 330 core
+        in vec3 vWorldPos;
+        in vec3 vNormal;
+        in vec2 vUV;
+        in vec3 vColor;
 
-		void main() {
-			vec3 n = normalize(vNormal);
-			float diff = max(dot(n, normalize(uLightDir)), 0.0);
-			vec3 texCol = texture(uTex, vUV).rgb;
-			vec3 color = texCol * (0.28 + 0.72 * diff);
-			FragColor = vec4(color, 1.0);
-		}
-	}
+        uniform sampler2D uModelTex;
+        uniform sampler2D uUvTex;
+        uniform sampler2D uGridTex;
+
+        uniform int   uTexMode;      // 0 = Default Material, 1 = uv-texture.png, 2 = uv_grid.jpg
+        uniform int   uShowNormals;  // 1 = Debug world-space normal shading
+        uniform vec3  uCamPos;
+        uniform vec3  uLightDir;
+
+        out vec4 FragColor;
+
+        void main() {
+            vec3 N = normalize(vNormal);
+
+            if (uShowNormals == 1) {
+                FragColor = vec4(N * 0.5 + 0.5, 1.0);
+                return;
+            }
+
+            // 3-Way Texture / Material Selection
+            vec3 albedo = vec3(1.0);
+            if (uTexMode == 0) {
+                // Default embedded/auto-loaded model material * baked vertex color
+                albedo = texture(uModelTex, vUV).rgb * vColor;
+            } else if (uTexMode == 1) {
+                // Override with uv-texture.png
+                albedo = texture(uUvTex, vUV).rgb;
+            } else {
+                // Override with uv_grid.jpg
+                albedo = texture(uGridTex, vUV).rgb;
+            }
+
+            // Studio 3-point inspired lighting (Key + Hemisphere Ambient + Specular Rim)
+            vec3 L = normalize(uLightDir);
+            vec3 V = normalize(uCamPos - vWorldPos);
+            vec3 H = normalize(L + V);
+
+            float diff = max(dot(N, L), 0.0);
+            float spec = pow(max(dot(N, H), 0.0), 48.0) * 0.35;
+
+            // Hemisphere sky/ground bounce so shadowed backs stay readable
+            float hemi = N.y * 0.5 + 0.5;
+            vec3 ambient = mix(vec3(0.14, 0.15, 0.18), vec3(0.32, 0.35, 0.42), hemi);
+
+            vec3 color = albedo * (ambient + diff * vec3(1.0, 0.97, 0.92)) + vec3(spec);
+
+            // Simple sRGB gamma correction
+            color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
+            FragColor = vec4(color, 1.0);
+        }
+    }
 }
 
+// -----------------------------------------------------------------------------
+// Main Entry & Asset Initialization (Part 1)
+// -----------------------------------------------------------------------------
 int main(string[] args) {
-	uint64 win = gl_win_open("G-Lang 3D Asset & Audio Showcase (1/2: Model | T: Texture | Space: Spin)", 1024, 768);
-	if (win == 0u) return 1;
+    Window win = gl_win_create("G-Lang 3D Model Viewer [1/2: Model | T: Texture | R: Reset]", 1280, 720);
+    gl_set_depth_test(true);
+    gl_set_cull_face(true);
 
-	Shader prog = gl_shader_compile(LitModelShader);
+    // 1. Load 3D Models (11-float interleaved VBO + EBO)
+    Mesh duckMesh  = gl_mesh_load("examples/assets/models/Duck.glb");
+    Mesh alienMesh = gl_mesh_load("examples/assets/models/alien.obj");
 
-	// Load 3D models via cgltf.h (.glb) and fast_obj.h (.obj)
-	Mesh mesh_glb = gl_mesh_load("examples/assets/models/Duck.glb");
-	Mesh mesh_obj = gl_mesh_load("examples/assets/models/alien.obj");
+    // 2. Load Default Model Textures & Override Debug Textures
+    // gl_tex_load_model loads embedded glTF/OBJ diffuse texture (or 1x1 white fallback)
+    Texture duckDefaultTex  = gl_tex_load_model("examples/assets/models/Duck.glb", true);
+    Texture alienDefaultTex = gl_tex_load_model("examples/assets/models/alien.obj", true);
 
-	// Load textures via stb_image.h (.png and .jpg)
-	Texture tex_png = gl_tex_load("examples/assets/images/uv-texture.png", true);
-	Texture tex_jpg = gl_tex_load("examples/assets/images/uv_grid.jpg", true);
+    Texture uvTex   = gl_tex_load("examples/assets/images/uv-texture.png", true);
+    Texture gridTex = gl_tex_load("examples/assets/images/uv_grid.jpg", true);
 
-	// Load audio via dr_mp3.h (.mp3), stb_vorbis.c (.ogg), and SDL3 (.wav)
-	Sound sfx_mp3 = gl_sound_load("examples/assets/audio/Electronic_Chime.mp3");
-	Sound sfx_ogg = gl_sound_load("examples/assets/audio/phaseJump1.ogg");
-	Sound sfx_wav = gl_sound_load("examples/assets/audio/Pling.wav");
+    // 3. Load UI / Interaction Sound Effects
+    Sound sfxSwitchModel = gl_sound_load("examples/assets/audio/Electronic_Chime.mp3");
+    Sound sfxToggleTex   = gl_sound_load("examples/assets/audio/phaseJump1.ogg");
+    Sound sfxResetCam    = gl_sound_load("examples/assets/audio/Pling.wav");
 
-	int active_model = 1;
-	int active_tex = 1;
-	float yaw = 0.6;
-	float pitch = 0.35;
-	float dist = 4.0;
-	float spin = 0.0;
-	bool paused = false;
-	vec3 target = vec3(0.0, 0.5, 0.0);
-    printf("Controls:\n");
-    printf("  - [1] / [2]        : Switch between Duck.glb and alien.obj\n");
-    printf("  - [T]              : Toggle between uv-texture.png and uv_grid.jpg\n");
-    printf("  - Left Mouse Drag  : Orbit camera\n");
-    printf("  - Mouse Wheel      : Zoom in/out\n");
-    printf("  - WASD / Arrows    : Pan target\n");
-    printf("  - [Space]          : Pause/Resume auto-spin\n");
-    printf("  - [ESC]            : Quit\n");
+    sfxSwitchModel.set_volume(0.75);
+    sfxToggleTex.set_volume(0.75);
+    sfxResetCam.set_volume(0.80);
 
-    while (gl_win_poll(win)) {
+    // 4. Viewer State & Orbit Camera Parameters
+    int  activeModel = 0;      // 0 = Duck.glb, 1 = alien.obj
+    int  texMode     = 0;      // 0 = Default Material, 1 = uv-texture.png, 2 = uv_grid.jpg
+    int  showNormals = 0;      // 0 = Lit PBR-lite, 1 = Normal map debug
+    bool autoSpin    = true;
+    float spinAngle  = 0.0;
+
+    float camYaw     = 0.45;
+    float camPitch   = 0.25;
+    float camDist    = 3.2;
+    vec3  camTarget  = vec3(0.0, 0.4, 0.0);
+
+    // --- Part 2 continues below with input handling, render loop, and cleanup ---
+    // -------------------------------------------------------------------------
+    // Main Render Loop & Interactive Controls (Part 2 of 2)
+    // -------------------------------------------------------------------------
+    Shader prog = ModelShader.compile();
+
+    // Bind static override textures once to texture units 1 and 2
+    uvTex.bind(1);
+    gridTex.bind(2);
+
+    while (!gl_win_should_close(win)) {
+        gl_win_poll(win);
         float dt = gl_get_dt(win);
-        ivec2 sz = gl_win_size(win);
-        float aspect = float(sz.x) / max(float(sz.y), 1.0);
 
-        if (gl_key_pressed(win, GL_KEY_1)) {
-            active_model = 1;
-            sfx_mp3.play();
-            printf("Model: Duck.glb\n");
+        // --- Model Switching (1 = Duck.glb, 2 = alien.obj) ---
+        if (gl_key_pressed(win, GL_KEY_1) && activeModel != 0) {
+            activeModel = 0;
+            camTarget = vec3(0.0, 0.4, 0.0);
+            camDist = 3.2;
+            sfxSwitchModel.set_pitch(1.0);
+            sfxSwitchModel.play();
         }
-        if (gl_key_pressed(win, GL_KEY_2)) {
-            active_model = 2;
-            sfx_ogg.play();
-            printf("Model: alien.obj\n");
+        if (gl_key_pressed(win, GL_KEY_2) && activeModel != 1) {
+            activeModel = 1;
+            camTarget = vec3(0.0, 0.9, 0.0);
+            camDist = 3.6;
+            sfxSwitchModel.set_pitch(1.15);
+            sfxSwitchModel.play();
         }
+
+        // --- 3-Way Texture Toggle (0 = Default, 1 = uv-texture.png, 2 = uv_grid.jpg) ---
         if (gl_key_pressed(win, GL_KEY_T)) {
-            active_tex = (active_tex == 1) ? 2 : 1;
-            sfx_wav.play();
-            printf("Texture: %s\n", (active_tex == 1) ? "uv-texture.png" : "uv_grid.jpg");
+            texMode = (texMode + 1) % 3;
+            sfxToggleTex.set_pitch(0.95 + float(texMode) * 0.12);
+            sfxToggleTex.play();
+        }
+
+        // --- Shading & Turntable Toggles ---
+        if (gl_key_pressed(win, GL_KEY_N)) {
+            showNormals = 1 - showNormals;
+            sfxToggleTex.set_pitch(1.3);
+            sfxToggleTex.play();
         }
         if (gl_key_pressed(win, GL_KEY_SPACE)) {
-            paused = !paused;
-        }
-        if (!paused) {
-            spin += dt * 0.75;
+            autoSpin = !autoSpin;
         }
 
+        // --- Camera Reset (R) ---
+        if (gl_key_pressed(win, GL_KEY_R)) {
+            camYaw    = 0.45;
+            camPitch  = 0.25;
+            camDist   = (activeModel == 0) ? 3.2 : 3.6;
+            camTarget = (activeModel == 0) ? vec3(0.0, 0.4, 0.0) : vec3(0.0, 0.9, 0.0);
+            spinAngle = 0.0;
+            sfxResetCam.play();
+        }
+
+        // --- Orbit Camera Controls (Mouse Drag, Scroll Wheel, WASD) ---
         if (gl_mouse_down(win, GL_MOUSE_LEFT)) {
-            vec2 md = gl_mouse_delta(win);
-            yaw -= md.x * 0.008;
-            pitch = clamp(pitch + md.y * 0.008, -1.45, 1.45);
+            vec2 delta = gl_mouse_delta(win);
+            camYaw   -= delta.x * 0.008;
+            camPitch += delta.y * 0.008;
+            camPitch  = clamp(camPitch, -1.45, 1.45);
         }
 
-        vec2 wheel = gl_mouse_wheel(win);
-        if (abs(wheel.y) > 0.001) {
-            dist = clamp(dist - wheel.y * 0.4, 0.8, 20.0);
+        vec2 scroll = gl_mouse_wheel(win);
+        if (scroll.y != 0.0) {
+            camDist -= scroll.y * 0.35;
+            camDist  = clamp(camDist, 0.8, 15.0);
         }
 
-        float pan = 2.5 * dt;
-        if (gl_key_down(win, GL_KEY_W) || gl_key_down(win, GL_KEY_UP))    target.y += pan;
-        if (gl_key_down(win, GL_KEY_S) || gl_key_down(win, GL_KEY_DOWN))  target.y -= pan;
-        if (gl_key_down(win, GL_KEY_A) || gl_key_down(win, GL_KEY_LEFT))  target.x -= pan;
-        if (gl_key_down(win, GL_KEY_D) || gl_key_down(win, GL_KEY_RIGHT)) target.x += pan;
+        if (gl_key_down(win, GL_KEY_W)) camTarget.y += 1.5 * dt;
+        if (gl_key_down(win, GL_KEY_S)) camTarget.y -= 1.5 * dt;
+        if (gl_key_down(win, GL_KEY_A)) camYaw      -= 1.5 * dt;
+        if (gl_key_down(win, GL_KEY_D)) camYaw      += 1.5 * dt;
 
-        vec3 eye = target + vec3(
-            dist * cos(pitch) * sin(yaw),
-            dist * sin(pitch),
-            dist * cos(pitch) * cos(yaw)
+        if (autoSpin) {
+            spinAngle += 0.65 * dt;
+        }
+
+        // --- Compute Camera & Model Matrices ---
+        int w = gl_win_width(win);
+        int h = gl_win_height(win);
+        float aspect = (h > 0) ? float(w) / float(h) : 1.777;
+
+        vec3 camOffset = vec3(
+            camDist * cos(camPitch) * sin(camYaw),
+            camDist * sin(camPitch),
+            camDist * cos(camPitch) * cos(camYaw)
         );
+        vec3 camPos = camTarget + camOffset;
 
-        mat4 proj = perspective(radians(55.0), aspect, 0.1, 200.0);
-        mat4 view = lookAt(eye, target, vec3(0.0, 1.0, 0.0));
-        mat4 model = rotate(spin, vec3(0.0, 1.0, 0.0));
-        mat4 mvp = proj * view * model;
+        mat4 view = lookAt(camPos, camTarget, vec3(0.0, 1.0, 0.0));
+        mat4 proj = perspective(radians(45.0), aspect, 0.05, 100.0);
 
-        gl_clear_depth(vec3(0.09, 0.10, 0.14));
+        // Per-model scale normalization so Duck.glb and alien.obj frame cleanly
+        float modelScale = (activeModel == 0) ? 0.01 : 0.85;
+        mat4 model = rotate(mat4(1.0), spinAngle, vec3(0.0, 1.0, 0.0));
+        model = scale(model, vec3(modelScale));
+
+        // --- Render Pass ---
+        gl_clear_color(0.11, 0.12, 0.15, 1.0);
+        gl_clear(true, true);
+
         prog.use();
-        prog.set("uMVP", mvp);
         prog.set("uModel", model);
-        prog.set("uLightDir", vec3(0.6, 1.0, 0.8));
+        prog.set("uView", view);
+        prog.set("uProj", proj);
+        prog.set("uCamPos", camPos);
+        prog.set("uLightDir", normalize(vec3(0.6, 1.0, 0.8)));
+        prog.set("uTexMode", texMode);
+        prog.set("uShowNormals", showNormals);
 
-        if (active_tex == 1) tex_png.bind(0);
-        else tex_jpg.bind(0);
-        prog.set("uTex", 0);
+        // Bind active model's default texture to slot 0, keep override textures on 1 & 2
+        if (activeModel == 0) {
+            duckDefaultTex.bind(0);
+        } else {
+            alienDefaultTex.bind(0);
+        }
+        uvTex.bind(1);
+        gridTex.bind(2);
 
-        if (active_model == 1) mesh_glb.draw();
-        else mesh_obj.draw();
+        prog.set("uModelTex", 0);
+        prog.set("uUvTex", 1);
+        prog.set("uGridTex", 2);
+
+        if (activeModel == 0) {
+            duckMesh.draw();
+        } else {
+            alienMesh.draw();
+        }
 
         gl_win_swap(win);
     }
 
-    mesh_glb.destroy();
-    mesh_obj.destroy();
-    tex_png.destroy();
-    tex_jpg.destroy();
-    sfx_mp3.destroy();
-    sfx_ogg.destroy();
-    sfx_wav.destroy();
+    // -------------------------------------------------------------------------
+    // Cleanup
+    // -------------------------------------------------------------------------
+    duckMesh.destroy();
+    alienMesh.destroy();
+
+    duckDefaultTex.destroy();
+    alienDefaultTex.destroy();
+    uvTex.destroy();
+    gridTex.destroy();
+
+    sfxSwitchModel.destroy();
+    sfxToggleTex.destroy();
+    sfxResetCam.destroy();
+
+    prog.destroy();
+    gl_win_destroy(win);
     return 0;
 }
