@@ -1,31 +1,23 @@
 // examples/model_viewer.gl (Part 1 of 2)
 // Interactive 3D Model Viewer (.glb & .obj) with 3-way Texture Toggle & Audio SFX
 
-#include "glang_sdl.h"
-#include "glang_math.h"
-
 // -----------------------------------------------------------------------------
 // External Runtime & SDL3 / OpenGL 3.3 Bindings
 // -----------------------------------------------------------------------------
-extern Window  gl_win_create(string title, int width, int height);
-extern bool    gl_win_should_close(Window win);
-extern void    gl_win_poll(Window win);
-extern void    gl_win_swap(Window win);
-extern void    gl_win_destroy(Window win);
-extern float   gl_get_dt(Window win);
-extern int     gl_win_width(Window win);
-extern int     gl_win_height(Window win);
+extern uint64  gl_win_open(string title, int width, int height);
+extern bool    gl_win_poll(uint64 win);
+extern void    gl_win_swap(uint64 win);
+extern float   gl_get_dt(uint64 win);
+extern ivec2   gl_win_size(uint64 win);
 
-extern bool    gl_key_down(Window win, int key);
-extern bool    gl_key_pressed(Window win, int key);
-extern bool    gl_mouse_down(Window win, int button);
-extern vec2    gl_mouse_delta(Window win);
-extern vec2    gl_mouse_wheel(Window win);
+extern bool    gl_key_down(uint64 win, int scancode);
+extern bool    gl_key_pressed(uint64 win, int scancode);
+extern bool    gl_mouse_down(uint64 win, int button);
+extern vec2    gl_mouse_delta(uint64 win);
+extern vec2    gl_mouse_wheel(uint64 win);
 
-extern void    gl_clear_color(float r, float g, float b, float a);
-extern void    gl_clear(bool color_buf, bool depth_buf);
-extern void    gl_set_depth_test(bool enabled);
-extern void    gl_set_cull_face(bool enabled);
+extern void    gl_clear(vec3 color);
+extern void    gl_clear_depth(vec3 color);
 
 // 11-float interleaved layout: 0: vec3 aPos, 1: vec3 aNormal, 2: vec2 aUV, 3: vec3 aColor
 extern Mesh    gl_mesh_load(string path);
@@ -138,9 +130,10 @@ shader ModelShader {
 // Main Entry & Asset Initialization (Part 1)
 // -----------------------------------------------------------------------------
 int main(string[] args) {
-    Window win = gl_win_create("G-Lang 3D Model Viewer [1/2: Model | T: Texture | R: Reset]", 1280, 720);
-    gl_set_depth_test(true);
-    gl_set_cull_face(true);
+    uint64 win = gl_win_open("G-Lang 3D Model Viewer [1/2: Model | T: Texture | R: Reset]", 1280, 720);
+    if (win == 0u) {
+        return 1;
+    }
 
     // 1. Load 3D Models (11-float interleaved VBO + EBO)
     Mesh duckMesh  = gl_mesh_load("examples/assets/models/Duck.glb");
@@ -164,30 +157,26 @@ int main(string[] args) {
     sfxResetCam.set_volume(0.80);
 
     // 4. Viewer State & Orbit Camera Parameters
-    int  activeModel = 0;      // 0 = Duck.glb, 1 = alien.obj
-    int  texMode     = 0;      // 0 = Default Material, 1 = uv-texture.png, 2 = uv_grid.jpg
-    int  showNormals = 0;      // 0 = Lit PBR-lite, 1 = Normal map debug
-    bool autoSpin    = true;
-    float spinAngle  = 0.0;
+    int   activeModel = 0;     // 0 = Duck.glb, 1 = alien.obj
+    int   texMode     = 0;     // 0 = Default Material, 1 = uv-texture.png, 2 = uv_grid.jpg
+    int   showNormals = 0;     // 0 = Lit PBR-lite, 1 = Normal map debug
+    bool  autoSpin    = true;
+    float spinAngle   = 0.0;
 
-    float camYaw     = 0.45;
-    float camPitch   = 0.25;
-    float camDist    = 3.2;
-    vec3  camTarget  = vec3(0.0, 0.4, 0.0);
+    float camYaw      = 0.45;
+    float camPitch    = 0.25;
+    float camDist     = 3.2;
+    vec3  camTarget   = vec3(0.0, 0.4, 0.0);
 
-    // --- Part 2 continues below with input handling, render loop, and cleanup ---
-    // -------------------------------------------------------------------------
+	// -------------------------------------------------------------------------
     // Main Render Loop & Interactive Controls (Part 2 of 2)
     // -------------------------------------------------------------------------
-    Shader prog = ModelShader.compile();
+    Shader prog = gl_shader_compile(ModelShader);
 
-    // Bind static override textures once to texture units 1 and 2
-    uvTex.bind(1);
-    gridTex.bind(2);
-
-    while (!gl_win_should_close(win)) {
-        gl_win_poll(win);
+    while (gl_win_poll(win)) {
         float dt = gl_get_dt(win);
+        ivec2 sz = gl_win_size(win);
+        float aspect = float(sz.x) / max(float(sz.y), 1.0);
 
         // --- Model Switching (1 = Duck.glb, 2 = alien.obj) ---
         if (gl_key_pressed(win, GL_KEY_1) && activeModel != 0) {
@@ -224,10 +213,15 @@ int main(string[] args) {
 
         // --- Camera Reset (R) ---
         if (gl_key_pressed(win, GL_KEY_R)) {
-            camYaw    = 0.45;
-            camPitch  = 0.25;
-            camDist   = (activeModel == 0) ? 3.2 : 3.6;
-            camTarget = (activeModel == 0) ? vec3(0.0, 0.4, 0.0) : vec3(0.0, 0.9, 0.0);
+            camYaw = 0.45;
+            camPitch = 0.25;
+            if (activeModel == 0) {
+                camDist = 3.2;
+                camTarget = vec3(0.0, 0.4, 0.0);
+            } else {
+                camDist = 3.6;
+                camTarget = vec3(0.0, 0.9, 0.0);
+            }
             spinAngle = 0.0;
             sfxResetCam.play();
         }
@@ -235,31 +229,33 @@ int main(string[] args) {
         // --- Orbit Camera Controls (Mouse Drag, Scroll Wheel, WASD) ---
         if (gl_mouse_down(win, GL_MOUSE_LEFT)) {
             vec2 delta = gl_mouse_delta(win);
-            camYaw   -= delta.x * 0.008;
-            camPitch += delta.y * 0.008;
-            camPitch  = clamp(camPitch, -1.45, 1.45);
+            camYaw -= delta.x * 0.008;
+            camPitch = clamp(camPitch + delta.y * 0.008, -1.45, 1.45);
         }
 
         vec2 scroll = gl_mouse_wheel(win);
-        if (scroll.y != 0.0) {
-            camDist -= scroll.y * 0.35;
-            camDist  = clamp(camDist, 0.8, 15.0);
+        if (abs(scroll.y) > 0.001) {
+            camDist = clamp(camDist - scroll.y * 0.35, 0.8, 15.0);
         }
 
-        if (gl_key_down(win, GL_KEY_W)) camTarget.y += 1.5 * dt;
-        if (gl_key_down(win, GL_KEY_S)) camTarget.y -= 1.5 * dt;
-        if (gl_key_down(win, GL_KEY_A)) camYaw      -= 1.5 * dt;
-        if (gl_key_down(win, GL_KEY_D)) camYaw      += 1.5 * dt;
+        if (gl_key_down(win, GL_KEY_W)) {
+            camTarget.y += 1.5 * dt;
+        }
+        if (gl_key_down(win, GL_KEY_S)) {
+            camTarget.y -= 1.5 * dt;
+        }
+        if (gl_key_down(win, GL_KEY_A)) {
+            camYaw -= 1.5 * dt;
+        }
+        if (gl_key_down(win, GL_KEY_D)) {
+            camYaw += 1.5 * dt;
+        }
 
         if (autoSpin) {
             spinAngle += 0.65 * dt;
         }
 
         // --- Compute Camera & Model Matrices ---
-        int w = gl_win_width(win);
-        int h = gl_win_height(win);
-        float aspect = (h > 0) ? float(w) / float(h) : 1.777;
-
         vec3 camOffset = vec3(
             camDist * cos(camPitch) * sin(camYaw),
             camDist * sin(camPitch),
@@ -270,14 +266,14 @@ int main(string[] args) {
         mat4 view = lookAt(camPos, camTarget, vec3(0.0, 1.0, 0.0));
         mat4 proj = perspective(radians(45.0), aspect, 0.05, 100.0);
 
-        // Per-model scale normalization so Duck.glb and alien.obj frame cleanly
-        float modelScale = (activeModel == 0) ? 0.01 : 0.85;
-        mat4 model = rotate(mat4(1.0), spinAngle, vec3(0.0, 1.0, 0.0));
-        model = scale(model, vec3(modelScale));
+        float modelScale = 0.01;
+        if (activeModel != 0) {
+            modelScale = 0.85;
+        }
+        mat4 model = rotate(spinAngle, vec3(0.0, 1.0, 0.0)) * scale(vec3(modelScale));
 
         // --- Render Pass ---
-        gl_clear_color(0.11, 0.12, 0.15, 1.0);
-        gl_clear(true, true);
+        gl_clear_depth(vec3(0.11, 0.12, 0.15));
 
         prog.use();
         prog.set("uModel", model);
@@ -325,7 +321,6 @@ int main(string[] args) {
     sfxToggleTex.destroy();
     sfxResetCam.destroy();
 
-    prog.destroy();
-    gl_win_destroy(win);
     return 0;
 }
+
