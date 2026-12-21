@@ -927,7 +927,7 @@ static inline gl_mesh gl_mesh_load_obj(const char* path) {
         return out;
     }
 
-    float* buf = (float*)malloc(tri_verts * 8 * sizeof(float));
+    float* buf = (float*)malloc(tri_verts * 11 * sizeof(float));
     if (!buf) {
         fast_obj_destroy(obj);
         return out;
@@ -937,6 +937,16 @@ static inline gl_mesh gl_mesh_load_obj(const char* path) {
     size_t idx_offset = 0;
     for (unsigned int f = 0; f < obj->face_count; ++f) {
         unsigned int fv = obj->face_vertices[f];
+        float mr = 1.0f, mg = 1.0f, mb = 1.0f;
+        if (obj->face_materials && obj->materials && obj->material_count > 0) {
+            unsigned int mat_idx = obj->face_materials[f];
+            if (mat_idx < obj->material_count) {
+                mr = obj->materials[mat_idx].Kd[0];
+                mg = obj->materials[mat_idx].Kd[1];
+                mb = obj->materials[mat_idx].Kd[2];
+            }
+        }
+
         for (unsigned int k = 1; k + 1 < fv; ++k) {
             unsigned int corner[3] = { 0, k, k + 1 };
             for (int c = 0; c < 3; ++c) {
@@ -961,6 +971,7 @@ static inline gl_mesh gl_mesh_load_obj(const char* path) {
                 buf[dst++] = px; buf[dst++] = py; buf[dst++] = pz;
                 buf[dst++] = nx; buf[dst++] = ny; buf[dst++] = nz;
                 buf[dst++] = u;  buf[dst++] = v;
+                buf[dst++] = mr; buf[dst++] = mg; buf[dst++] = mb;
             }
         }
         idx_offset += fv;
@@ -968,19 +979,21 @@ static inline gl_mesh gl_mesh_load_obj(const char* path) {
 
     fast_obj_destroy(obj);
 
-    gl_slice_float vslice = { buf, tri_verts * 8 };
+    gl_slice_float vslice = { buf, tri_verts * 11 };
     gl_slice_uint  islice = { NULL, 0 };
-    out = gl_mesh_create(vslice, 8, islice);
+    out = gl_mesh_create(vslice, 11, islice);
     gl_mesh_layout(out, 0, 3, 0);
     gl_mesh_layout(out, 1, 3, 3);
     gl_mesh_layout(out, 2, 2, 6);
+    gl_mesh_layout(out, 3, 3, 8);
     free(buf);
     return out;
 #else
-    fprintf(stderr, "gl_mesh_load Error (%s): Drop fast_obj.h into repo root for .obj support\n", path);
+    fprintf(stderr, "gl_mesh_load Error (%s): Drop fast_obj.h into third_party/ for .obj support\n", path);
     return out;
 #endif
 }
+
 
 static inline gl_mesh gl_mesh_load_gltf(const char* path) {
     gl_mesh out = {0};
@@ -1031,7 +1044,7 @@ static inline gl_mesh gl_mesh_load_gltf(const char* path) {
         return out;
     }
 
-    float* buf = (float*)malloc(total_verts * 8 * sizeof(float));
+    float* buf = (float*)malloc(total_verts * 11 * sizeof(float));
     if (!buf) {
         cgltf_free(data);
         SDL_free(file_data);
@@ -1049,6 +1062,13 @@ static inline gl_mesh gl_mesh_load_gltf(const char* path) {
         for (size_t p = 0; p < node->mesh->primitives_count; ++p) {
             cgltf_primitive* prim = &node->mesh->primitives[p];
             if (prim->type != cgltf_primitive_type_triangles) continue;
+
+            float mr = 1.0f, mg = 1.0f, mb = 1.0f;
+            if (prim->material && prim->material->has_pbr_metallic_roughness) {
+                mr = prim->material->pbr_metallic_roughness.base_color_factor[0];
+                mg = prim->material->pbr_metallic_roughness.base_color_factor[1];
+                mb = prim->material->pbr_metallic_roughness.base_color_factor[2];
+            }
 
             const cgltf_accessor* pos_acc = cgltf_find_accessor(prim, cgltf_attribute_type_position, 0);
             const cgltf_accessor* nrm_acc = cgltf_find_accessor(prim, cgltf_attribute_type_normal, 0);
@@ -1082,13 +1102,13 @@ static inline gl_mesh gl_mesh_load_gltf(const char* path) {
                 buf[dst++] = wp[0]; buf[dst++] = wp[1]; buf[dst++] = wp[2];
                 buf[dst++] = wn[0]; buf[dst++] = wn[1]; buf[dst++] = wn[2];
                 buf[dst++] = uv[0]; buf[dst++] = uv[1];
+                buf[dst++] = mr;    buf[dst++] = mg;    buf[dst++] = mb;
             }
 
-            /* Auto-compute flat face normals if the mesh had no NORMAL attribute */
             if (!nrm_acc) {
-                for (size_t v = prim_start; v + 24 <= dst; v += 24) {
-                    float e1[3] = { buf[v+8]-buf[v+0],  buf[v+9]-buf[v+1],  buf[v+10]-buf[v+2] };
-                    float e2[3] = { buf[v+16]-buf[v+0], buf[v+17]-buf[v+1], buf[v+18]-buf[v+2] };
+                for (size_t v = prim_start; v + 33 <= dst; v += 33) {
+                    float e1[3] = { buf[v+11]-buf[v+0], buf[v+12]-buf[v+1], buf[v+13]-buf[v+2] };
+                    float e2[3] = { buf[v+22]-buf[v+0], buf[v+23]-buf[v+1], buf[v+24]-buf[v+2] };
                     float fn[3] = {
                         e1[1]*e2[2] - e1[2]*e2[1],
                         e1[2]*e2[0] - e1[0]*e2[2],
@@ -1097,9 +1117,9 @@ static inline gl_mesh gl_mesh_load_gltf(const char* path) {
                     float fl = sqrtf(fn[0]*fn[0] + fn[1]*fn[1] + fn[2]*fn[2]);
                     if (fl > 1e-6f) { fn[0] /= fl; fn[1] /= fl; fn[2] /= fl; }
                     for (int c = 0; c < 3; ++c) {
-                        buf[v + c*8 + 3] = fn[0];
-                        buf[v + c*8 + 4] = fn[1];
-                        buf[v + c*8 + 5] = fn[2];
+                        buf[v + c*11 + 3] = fn[0];
+                        buf[v + c*11 + 4] = fn[1];
+                        buf[v + c*11 + 5] = fn[2];
                     }
                 }
             }
@@ -1111,10 +1131,11 @@ static inline gl_mesh gl_mesh_load_gltf(const char* path) {
 
     gl_slice_float vslice = { buf, dst };
     gl_slice_uint  islice = { NULL, 0 };
-    out = gl_mesh_create(vslice, 8, islice);
+    out = gl_mesh_create(vslice, 11, islice);
     gl_mesh_layout(out, 0, 3, 0);
     gl_mesh_layout(out, 1, 3, 3);
     gl_mesh_layout(out, 2, 2, 6);
+    gl_mesh_layout(out, 3, 3, 8);
     free(buf);
     return out;
 #else
@@ -1123,12 +1144,89 @@ static inline gl_mesh gl_mesh_load_gltf(const char* path) {
 #endif
 }
 
+static inline gl_texture gl_tex_create_white(void) {
+    uint32_t white = 0xFFFFFFFFu;
+    gl_slice_uint s = { &white, 1 };
+    return gl_tex_create_rgba(s, 1, 1, false);
+}
+
+static inline gl_texture gl_tex_load_model(const char* path, bool filter_linear) {
+    if (gl_str_ends_with_ci(path, ".glb") || gl_str_ends_with_ci(path, ".gltf")) {
+#if defined(GLANG_HAS_CGLTF) && defined(GLANG_HAS_STB_IMAGE)
+        size_t file_size = 0;
+        void* file_data = SDL_LoadFile(path, &file_size);
+        if (file_data && file_size > 0) {
+            cgltf_options opts;
+            memset(&opts, 0, sizeof(opts));
+            cgltf_data* data = NULL;
+            if (cgltf_parse(&opts, file_data, file_size, &data) == cgltf_result_success) {
+                cgltf_load_buffers(&opts, data, path);
+                for (size_t i = 0; i < data->materials_count; ++i) {
+                    cgltf_material* mat = &data->materials[i];
+                    cgltf_texture* tex = mat->has_pbr_metallic_roughness ? mat->pbr_metallic_roughness.base_color_texture.texture : NULL;
+                    if (tex && tex->image) {
+                        if (tex->image->buffer_view) {
+                            const uint8_t* img_bytes = cgltf_buffer_view_data(tex->image->buffer_view);
+                            int img_len = (int)tex->image->buffer_view->size;
+                            int w = 0, h = 0, ch = 0;
+                            unsigned char* rgba = stbi_load_from_memory(img_bytes, img_len, &w, &h, &ch, 4);
+                            if (rgba) {
+                                gl_slice_uint s = { (uint32_t*)rgba, (size_t)(w * h) };
+                                gl_texture out = gl_tex_create_rgba(s, w, h, filter_linear);
+                                stbi_image_free(rgba);
+                                cgltf_free(data);
+                                SDL_free(file_data);
+                                return out;
+                            }
+                        } else if (tex->image->uri && strncmp(tex->image->uri, "data:", 5) != 0) {
+                            char img_path[512];
+                            const char* sl1 = strrchr(path, '/');
+                            const char* sl2 = strrchr(path, '\\');
+                            const char* sl = sl1 ? (sl2 && sl2 > sl1 ? sl2 : sl1) : sl2;
+                            if (sl) {
+                                size_t dir_len = (size_t)(sl - path + 1);
+                                if (dir_len + strlen(tex->image->uri) < sizeof(img_path)) {
+                                    memcpy(img_path, path, dir_len);
+                                    strcpy(img_path + dir_len, tex->image->uri);
+                                    cgltf_free(data);
+                                    SDL_free(file_data);
+                                    return gl_tex_load(img_path, filter_linear);
+                                }
+                            }
+                        }
+                    }
+                }
+                cgltf_free(data);
+            }
+            SDL_free(file_data);
+        }
+#endif
+        return gl_tex_create_white();
+    }
+
+#ifdef GLANG_HAS_FAST_OBJ
+    fastObjMesh* obj = fast_obj_read(path);
+    if (obj) {
+        for (unsigned int i = 0; i < obj->material_count; ++i) {
+            if (obj->materials[i].map_Kd.path && obj->materials[i].map_Kd.path[0] != '\0') {
+                char tex_path[512];
+                strncpy(tex_path, obj->materials[i].map_Kd.path, sizeof(tex_path) - 1);
+                tex_path[sizeof(tex_path) - 1] = '\0';
+                fast_obj_destroy(obj);
+                return gl_tex_load(tex_path, filter_linear);
+            }
+        }
+        fast_obj_destroy(obj);
+    }
+#endif
+    return gl_tex_create_white();
+}
 
 static inline gl_mesh gl_mesh_load(const char* path) {
     if (gl_str_ends_with_ci(path, ".glb") || gl_str_ends_with_ci(path, ".gltf")) {
-        return gl_mesh_load_gltf(path);
-    }
-    return gl_mesh_load_obj(path);
+		return gl_mesh_load_gltf(path);
+	}
+	return gl_mesh_load_obj(path);
 }
 
 #endif // GLANG_SDL_H
