@@ -1228,6 +1228,7 @@ static inline gl_texture gl_tex_load_model(const char* path, bool filter_linear)
     }
 #endif
     return gl_tex_create_white();
+}
 
 static inline gl_mesh gl_mesh_load(const char* path) {
     if (gl_str_ends_with_ci(path, ".glb") || gl_str_ends_with_ci(path, ".gltf")) {
