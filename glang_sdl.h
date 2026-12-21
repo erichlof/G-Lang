@@ -1207,13 +1207,13 @@ static inline gl_texture gl_tex_load_model(const char* path, bool filter_linear)
 #ifdef GLANG_HAS_FAST_OBJ
     fastObjMesh* obj = fast_obj_read(path);
     if (obj) {
-        for (unsigned int i = 0; i < obj->material_count; ++i) {
-            if (obj->materials[i].map_Kd.path && obj->materials[i].map_Kd.path[0] != '\0') {
-                char tex_path[512];
-                strncpy(tex_path, obj->materials[i].map_Kd.path, sizeof(tex_path) - 1);
+        for (unsigned int i = 0; i < obj->material_count; i++) {
+            unsigned int tex_idx = obj->materials[i].map_Kd;
+            if (tex_idx > 0 && tex_idx < obj->texture_count &&
+                obj->textures[tex_idx].path && obj->textures[tex_idx].path[0] != '\0') {
+                strncpy(tex_path, obj->textures[tex_idx].path, sizeof(tex_path) - 1);
                 tex_path[sizeof(tex_path) - 1] = '\0';
-                fast_obj_destroy(obj);
-                return gl_tex_load(tex_path, filter_linear);
+                break;
             }
         }
         fast_obj_destroy(obj);
