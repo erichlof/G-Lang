@@ -1207,6 +1207,8 @@ static inline gl_texture gl_tex_load_model(const char* path, bool filter_linear)
 #ifdef GLANG_HAS_FAST_OBJ
     fastObjMesh* obj = fast_obj_read(path);
     if (obj) {
+        char tex_path[512];
+        tex_path[0] = '\0';
         for (unsigned int i = 0; i < obj->material_count; i++) {
             unsigned int tex_idx = obj->materials[i].map_Kd;
             if (tex_idx > 0 && tex_idx < obj->texture_count &&
@@ -1217,10 +1219,15 @@ static inline gl_texture gl_tex_load_model(const char* path, bool filter_linear)
             }
         }
         fast_obj_destroy(obj);
+        if (tex_path[0] != '\0') {
+            gl_texture loaded = gl_tex_load(tex_path, filter_linear);
+            if (loaded.id != 0) {
+                return loaded;
+            }
+        }
     }
 #endif
     return gl_tex_create_white();
-}
 
 static inline gl_mesh gl_mesh_load(const char* path) {
     if (gl_str_ends_with_ci(path, ".glb") || gl_str_ends_with_ci(path, ".gltf")) {
