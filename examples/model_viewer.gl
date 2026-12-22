@@ -1,4 +1,4 @@
-// examples/model_viewer.gl (Part 1 of 2)
+// examples/model_viewer.gl
 // Interactive 3D Model Viewer (.glb & .obj) with 3-way Texture Toggle & Audio SFX
 
 // -----------------------------------------------------------------------------
@@ -18,6 +18,9 @@ extern vec2    gl_mouse_wheel(uint64 win);
 
 extern void    gl_clear(vec3 color);
 extern void    gl_clear_depth(vec3 color);
+extern void    gl_set_wireframe(bool enabled);
+extern void    gl_set_color_write(bool enabled);
+extern void    gl_set_poly_offset(bool enabled);
 
 // 11-float interleaved layout: 0: vec3 aPos, 1: vec3 aNormal, 2: vec2 aUV, 3: vec3 aColor
 extern Mesh    gl_mesh_load(string path);
@@ -79,13 +82,20 @@ shader ModelShader {
 
 		uniform int   uTexMode;      // 0 = Default Material, 1 = uv-texture.png, 2 = uv_grid.jpg
 		uniform int   uShowNormals;  // 1 = Debug world-space normal shading
+		uniform int   uWireframe;    // 1 = Bright solid wireframe tint
 		uniform vec3  uCamPos;
 		uniform vec3  uLightDir;
 
 		out vec4 FragColor;
 
 		void main() {
-			vec3 N = normalize(vNormal);
+
+		    if (uWireframe == 1) {
+		        FragColor = vec4(0.25, 0.95, 0.75, 1.0); // Crisp cyan-mint tint
+		        return;
+		    }
+
+		    vec3 N = normalize(vNormal);
 
 			if (uShowNormals == 1) {
 				FragColor = vec4(N * 0.5 + 0.5, 1.0);
@@ -127,7 +137,7 @@ shader ModelShader {
 }
 
 // -----------------------------------------------------------------------------
-// Main Entry & Asset Initialization (Part 1)
+// Main Entry & Asset Initialization
 // -----------------------------------------------------------------------------
 int main(string[] args) {
 	uint64 win = gl_win_open("G-Lang 3D Model Viewer [1/2: Model | T: Texture | R: Reset]", 1280, 720);
@@ -160,6 +170,8 @@ int main(string[] args) {
 	int   activeModel = 0;     // 0 = Duck.glb, 1 = alien.obj
 	int   texMode     = 0;     // 0 = Default Material, 1 = uv-texture.png, 2 = uv_grid.jpg
 	int   showNormals = 0;     // 0 = Lit PBR-lite, 1 = Normal map debug
+	int   wireMode    = 0;
+
 	bool  autoSpin    = true;
 	float spinAngle   = 0.0;
 
@@ -169,7 +181,7 @@ int main(string[] args) {
 	vec3  camTarget   = vec3(0.0, 0.4, 0.0);
 
 	// -------------------------------------------------------------------------
-	// Main Render Loop & Interactive Controls (Part 2 of 2)
+	// Main Render Loop & Interactive Controls
 	// -------------------------------------------------------------------------
 	Shader prog = gl_shader_compile(ModelShader);
 
@@ -186,6 +198,7 @@ int main(string[] args) {
 			sfxSwitchModel.set_pitch(1.0);
 			sfxSwitchModel.play();
 		}
+
 		if (gl_key_pressed(win, GL_KEY_2) && activeModel != 1) {
 			activeModel = 1;
 			camTarget = vec3(0.0, 0.9, 0.0);
@@ -207,6 +220,13 @@ int main(string[] args) {
 			sfxToggleTex.set_pitch(1.3);
 			sfxToggleTex.play();
 		}
+
+		if (gl_key_pressed(win, GL_KEY_F)) {
+		    wireMode = (wireMode + 1) % 3;
+		    sfxToggleTex.set_pitch(1.45);
+		    sfxToggleTex.play();
+		}
+
 		if (gl_key_pressed(win, GL_KEY_SPACE)) {
 			autoSpin = !autoSpin;
 		}
@@ -297,11 +317,42 @@ int main(string[] args) {
 		prog.set("uUvTex", 1);
 		prog.set("uGridTex", 2);
 
-		if (activeModel == 0) {
-			duckMesh.draw();
-		} else {
-			alienMesh.draw();
-		}
+		// Pass 1: Filled mesh (color + depth in modes 0/1, depth-only pre-pass in mode 2)
+        if (wireMode == 2) {
+            gl_set_color_write(false);
+        } else {
+            gl_set_color_write(true);
+        }
+        if (wireMode != 0) {
+            gl_set_poly_offset(true);
+        } else {
+            gl_set_poly_offset(false);
+        }
+
+        gl_set_wireframe(false);
+        prog.set("uWireframe", 0);
+        if (activeModel == 0) {
+            duckMesh.draw();
+        } else {
+            alienMesh.draw();
+        }
+
+        // Restore color writes and polygon offset before Pass 2 or next frame's clear
+        gl_set_color_write(true);
+        gl_set_poly_offset(false);
+
+        // Pass 2: Front-visible wireframe lines (modes 1 and 2)
+        if (wireMode != 0) {
+            gl_set_wireframe(true);
+            prog.set("uWireframe", 1);
+            if (activeModel == 0) {
+                duckMesh.draw();
+            } else {
+                alienMesh.draw();
+            }
+            gl_set_wireframe(false);
+        }
+
 
 		gl_win_swap(win);
 	}
