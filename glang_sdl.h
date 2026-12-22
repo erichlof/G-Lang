@@ -417,6 +417,24 @@ static inline void gl_clear_depth(vec3 color) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
+static inline void gl_set_wireframe(bool enabled) {
+    glPolygonMode(GL_FRONT_AND_BACK, enabled ? GL_LINE : GL_FILL);
+}
+
+static inline void gl_set_color_write(bool enabled) {
+    GLboolean m = enabled ? GL_TRUE : GL_FALSE;
+    glColorMask(m, m, m, m);
+}
+
+static inline void gl_set_poly_offset(bool enabled) {
+    if (enabled) {
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(1.0f, 1.0f);
+    } else {
+        glDisable(GL_POLYGON_OFFSET_FILL);
+    }
+}
+
 static inline void gl_shader_set_int(gl_shader s, const char* name, int32_t v) {
     glUniform1i(glGetUniformLocation(s.id, name), v);
 }
