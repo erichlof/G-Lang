@@ -435,6 +435,17 @@ static inline void gl_set_poly_offset(bool enabled) {
     }
 }
 
+static inline void gl_set_alpha_blend(bool enabled) {
+    if (enabled) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+    } else {
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+    }
+}
+
 static inline void gl_shader_set_int(gl_shader s, const char* name, int32_t v) {
     glUniform1i(glGetUniformLocation(s.id, name), v);
 }
