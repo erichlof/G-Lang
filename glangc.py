@@ -1,3 +1,4 @@
+import os
 import re
 import sys
 import subprocess
@@ -1727,7 +1728,17 @@ def main():
 
 	print(f"[glangc] Compiling target ({sys.platform if not is_web else 'web'}): {' '.join(cmd)}")
 	subprocess.run(cmd, check=True)
-	run_hint = f"emrun {out_path}" if is_web else (f".\\{out_path}" if sys.platform == "win32" else f"./{out_path}")
+	if os.name == "nt" and "-o" in cmd:
+		repo_dir = os.path.dirname(os.path.abspath(__file__))
+		src_dll = os.path.join(repo_dir, "SDL3.dll")
+		out_path = cmd[cmd.index("-o") + 1]
+		out_dir = os.path.dirname(os.path.abspath(out_path))
+		dst_dll = os.path.join(out_dir, "SDL3.dll")
+		if os.path.isfile(src_dll) and os.path.abspath(src_dll) != os.path.abspath(dst_dll):
+			shutil.copy2(src_dll, dst_dll)
+
+	norm_out = os.path.normpath(out_path)
+	run_hint = f"emrun {norm_out}" if is_web else (f".\\{norm_out}" if sys.platform == "win32" else f"./{norm_out}")
 	print(f"[glangc] Success! Run {run_hint}")
 
 
