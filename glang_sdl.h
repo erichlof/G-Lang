@@ -7,6 +7,14 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef _WIN32
+#  include <direct.h>
+#  define gl_chdir _chdir
+#else
+#  include <unistd.h>
+#  define gl_chdir chdir
+#endif
+
 #include "glang_runtime.h"
 
 /* =========================================================================
@@ -167,7 +175,33 @@ typedef struct {
 	vec2          mouse_wheel;
 } gl_sdl_app;
 
+
+static inline void gl_ensure_asset_cwd(void) {
+    /* Already launched from repo root (e.g., terminal) */
+    if (SDL_GetPathInfo("examples/assets", NULL)) {
+        return;
+    }
+
+    const char* base = SDL_GetBasePath();
+    if (!base || base[0] == '\0') {
+        return;
+    }
+
+    char probe[1024];
+    snprintf(probe, sizeof(probe), "%sassets", base);
+    if (SDL_GetPathInfo(probe, NULL)) {
+        /* Executable sits inside examples/ — step up one folder to repo root */
+        char parent[1024];
+        snprintf(parent, sizeof(parent), "%s..", base);
+        gl_chdir(parent);
+    }
+}
+
+
 static inline uint64_t gl_win_open(const char* title, int32_t width, int32_t height) {
+
+	gl_ensure_asset_cwd();
+	
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
 		fprintf(stderr, "SDL3 Init Error: %s\n", SDL_GetError());
 		return 0;
