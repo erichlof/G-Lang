@@ -755,9 +755,15 @@ static inline bool gl_audio_init(void) {
 #  if __has_include("third_party/stb_vorbis.c")
 #    define GLANG_HAS_STB_VORBIS 1
 #    include "third_party/stb_vorbis.c"
+#    undef L
+#    undef C
+#    undef R
 #  elif __has_include("stb_vorbis.c")
 #    define GLANG_HAS_STB_VORBIS 1
 #    include "stb_vorbis.c"
+#    undef L
+#    undef C
+#    undef R
 #  endif
 #endif
 
