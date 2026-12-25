@@ -1,0 +1,111 @@
+extern int printf(string fmt, ...);
+
+void check(bool cond, string label, inout int passed, inout int failed) {
+	if (cond) {
+		passed++;
+	} else {
+		failed++;
+		printf("[FAIL] %s\n", label);
+	}
+}
+
+bool approx(float a, float b) {
+	return abs(a - b) < 0.0001;
+}
+
+void nudge_values(inout float s, inout vec3 v, in mat3 m) {
+	s += 2.5;
+	v += m[0] * 2.0;
+}
+
+int main(string[] args) {
+	int passed = 0;
+	int failed = 0;
+
+	printf("=== G-Lang GLSL Math & Operator Parity Test Suite ===\n");
+
+	// 1. Float Vector Constructors & Scalar-Left / Scalar-Right Operators
+	vec2 a2 = vec2(2.0, 4.0);
+	vec2 b2 = 10.0 - a2 * 2.0;           // vec2(6.0, 2.0)
+	vec3 a3 = vec3(a2, 6.0);             // vec3(2.0, 4.0, 6.0)
+	vec3 b3 = 1.0 + a3 / 2.0;            // vec3(2.0, 3.0, 4.0)
+	vec4 a4 = vec4(a2, vec2(6.0, 8.0));  // vec4(2.0, 4.0, 6.0, 8.0)
+	vec4 b4 = (2.0 * a4) / 4.0;          // vec4(1.0, 2.0, 3.0, 4.0)
+
+	check(approx(b2.x, 6.0) && approx(b2.y, 2.0), "vec2 scalar-left/right ops", passed, failed);
+	check(approx(b3.x, 2.0) && approx(b3.y, 3.0) && approx(b3.z, 4.0), "vec3 constructors & scalar-left ops", passed, failed);
+	check(approx(b4.x, 1.0) && approx(b4.w, 4.0), "vec4 constructors & ops", passed, failed);
+
+	// 2. 3- & 4-Component Swizzles + Swizzle Write-Backs
+	vec4 col = vec4(0.2, 0.4, 0.6, 1.0);
+	vec3 swz3 = col.bgr;                 // vec3(0.6, 0.4, 0.2)
+	vec4 swz4 = col.wzyx;                // vec4(1.0, 0.6, 0.4, 0.2)
+	col.xz = vec2(0.8, 0.9);             // vec4(0.8, 0.4, 0.9, 1.0)
+	col.rgb += vec3(0.1, 0.2, 0.05);     // vec4(0.9, 0.6, 0.95, 1.0)
+
+	check(approx(swz3.x, 0.6) && approx(swz3.z, 0.2), "3-component swizzle (.bgr)", passed, failed);
+	check(approx(swz4.x, 1.0) && approx(swz4.w, 0.2), "4-component swizzle (.wzyx)", passed, failed);
+	check(approx(col.r, 0.9) && approx(col.g, 0.6) && approx(col.b, 0.95), "swizzle write-backs (= and +=)", passed, failed);
+
+	// 3. ivec, uvec, bvec & Relational Functions
+	ivec3 iv = ivec3(10, -20, 30);
+	ivec3 iv_abs = abs(iv);              // ivec3(10, 20, 30)
+	uvec3 uv = uvec3(1u, 2u, 3u) + 4u;   // uvec3(5, 6, 7)
+	bvec3 cmp = lessThan(iv, ivec3(15, -10, 25)); // bvec3(true, true, false)
+	bvec3 ncmp = not(cmp);               // bvec3(false, false, true)
+
+	check(iv_abs.y == 20 && uv.z == 7u, "ivec/uvec arithmetic & abs", passed, failed);
+	check(any(cmp) && !all(cmp) && ncmp.z, "bvec lessThan / any / all / not", passed, failed);
+    // 4. mat2, mat3, mat4 Column Indexing, Element Write-Backs & Linear Algebra
+    mat2 m2 = mat2(vec2(1.0, 2.0), vec2(3.0, 4.0));
+    vec2 r2 = m2 * vec2(1.0, 1.0);       // vec2(4.0, 6.0)
+    float det2 = determinant(m2);        // -2.0
+    mat2 inv2 = inverse(m2);
+    mat2 id2 = m2 * inv2;
+
+    check(approx(r2.x, 4.0) && approx(r2.y, 6.0) && approx(det2, -2.0), "mat2 * vec2 & determinant", passed, failed);
+    check(approx(id2[0][0], 1.0) && approx(id2[1][1], 1.0), "mat2 inverse & 2D indexing", passed, failed);
+
+    mat3 m3 = mat3(2.0);
+    m3[1] = vec3(1.0, 3.0, 5.0);         // Column write-back
+    m3[2][0] = 7.0;                      // Direct element write-back
+    m3[0].yz += vec2(4.0, 6.0);          // Column-swizzle compound write-back
+
+    check(approx(m3[1].y, 3.0) && approx(m3[2][0], 7.0), "mat3 column & element write-backs", passed, failed);
+    check(approx(m3[0].y, 4.0) && approx(m3[0].z, 6.0), "mat3 column-swizzle += write-back", passed, failed);
+
+    mat4 m4 = translate(vec3(3.0, 4.0, 5.0));
+    vec4 p4 = m4 * vec4(1.0, 2.0, 3.0, 1.0); // vec4(4.0, 6.0, 8.0, 1.0)
+    mat4 m4_inv = inverse(m4);
+    vec4 back4 = m4_inv * p4;
+
+    check(approx(p4.x, 4.0) && approx(p4.y, 6.0) && approx(p4.z, 8.0), "mat4 translate * vec4", passed, failed);
+    check(approx(back4.x, 1.0) && approx(back4.y, 2.0) && approx(back4.z, 3.0), "mat4 inverse transform", passed, failed);
+
+    // 5. Vector Trig, Exponential, Rounding & Geometric Built-Ins
+    vec2 angles = vec2(0.0, 3.14159265 * 0.5);
+    vec2 sines = sin(angles);            // vec2(0.0, 1.0)
+    vec3 flr = floor(vec3(1.9, -1.2, 3.7)); // vec3(1.0, -2.0, 3.0)
+    vec3 mixed = mix(vec3(0.0), vec3(10.0, 20.0, 30.0), vec3(0.5, 0.25, 0.1));
+    vec3 refl = reflect(vec3(1.0, -1.0, 0.0), vec3(0.0, 1.0, 0.0)); // vec3(1.0, 1.0, 0.0)
+
+    check(approx(sines.x, 0.0) && approx(sines.y, 1.0), "vector sin()", passed, failed);
+    check(approx(flr.x, 1.0) && approx(flr.y, -2.0) && approx(flr.z, 3.0), "vector floor()", passed, failed);
+    check(approx(mixed.x, 5.0) && approx(mixed.y, 5.0) && approx(mixed.z, 3.0), "component-wise vector mix()", passed, failed);
+    check(approx(refl.x, 1.0) && approx(refl.y, 1.0), "vector reflect()", passed, failed);
+
+    // 6. inout Compound Assignment & Stack Slice Integration
+    float sc = 1.5;
+    vec3 pos = vec3(1.0, 1.0, 1.0);
+    nudge_values(sc, pos, mat3(1.0));    // sc = 4.0, pos = vec3(3.0, 1.0, 1.0)
+    check(approx(sc, 4.0) && approx(pos.x, 3.0), "inout scalar/vector += & in mat3", passed, failed);
+
+    stack vec3 verts[2];
+    verts.push(vec3(1.0, 2.0, 3.0));
+    verts.push(vec3(4.0, 5.0, 6.0));
+    link vec3[] view = verts[0..2];
+    check(view.len == 2 && approx(view[1].z, 6.0), "stack/link vec3 slices", passed, failed);
+
+    printf("\nSummary: %d passed, %d failed.\n", passed, failed);
+    return failed;
+}
