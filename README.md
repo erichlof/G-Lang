@@ -11,7 +11,7 @@ G-Lang combines the clean, math-friendly syntax of **GLSL** with a zero-heap, co
 * **Full GLSL Math & Operator Parity:** Uses C-style prefix declarations (`vec3 pos = vec3(0.0);`), first-class vector/matrix types (`vec2`–`vec4`, `ivec2`–`ivec4`, `uvec2`–`uvec4`, `bvec2`–`bvec4`, `mat2`, `mat3`, `mat4`), 1–4 component swizzling and swizzle write-backs (`color.rgb += tint`, `v.wzyx`), matrix column/element indexing (`m[i]`, `m[col][row]`), scalar-left and scalar-right operators, and GLSL built-in math functions (`dot`, `normalize`, `clamp`, `mix`, `perspective`, `lookAt`, `rotate`, `inverse`, `transpose`, etc.).
 * **No Raw Pointers or Heap Fragmentation:** Eliminates `malloc`, `free`, garbage collection, and null-pointer crashes. Functions use GLSL-style parameter qualifiers (`in`, `out`, `inout`), while dynamic buffers live on a virtual **Data Stack** (`stack`) accessed via compile-time verified slices (`link`).
 * **Inline GPU `shader` Blocks:** Write OpenGL `vertex` and `fragment` shaders directly inside your `.gl` source file. The compiler embeds shader strings into your binary and validates `uniform` types at compile time.
-* **Cross-Platform Runtime (`SDL3`):** Built on top of SDL3 for unified windowing, keyboard/mouse/gamepad input, timers, and OpenGL 3.3 context creation across Windows, macOS, Linux, and Web (`--web`).
+* **Cross-Platform Runtime (`SDL3`):** Built on top of SDL3 for unified windowing, keyboard/mouse/gamepad input, timers, audio streams, and OpenGL 3.3 context creation across Windows, macOS, Linux, and Web (`--web`). On Windows, `glangc.py` automatically copies `SDL3.dll` alongside the output executable, and `gl_win_open` resolves `examples/assets/` via `SDL_GetBasePath()` so compiled demos run identically from a terminal or by double-clicking in Windows Explorer.
 
 ---
 
@@ -19,19 +19,24 @@ G-Lang combines the clean, math-friendly syntax of **GLSL** with a zero-heap, co
 
 ```text
 G-Lang/
-├── glangc.py               # G-Lang lexer, parser, safety checker, and cross-platform C99 transpiler
-├── glang_runtime.h         # Virtual Data Stack arena allocator & core vector/matrix types
-├── glang_math.h            # Full GLSL-style scalar, vector, relational, and mat2/mat3/mat4 math library
-├── glang_sdl.h             # Cross-platform SDL3 windowing, keyboard/mouse/gamepad input & OpenGL 3.3 loader
-├── glang_opengl.h          # Standalone Win32 OpenGL 3.3 backend
-├── glang_win32.h           # Standalone Win32 GDI software framebuffer backend
-├── third_party/            # Bundled single-header C asset decoders (zero extra DLLs)
-│   ├── stb_image.h         # PNG, JPG, TGA, BMP, GIF, HDR image decoding
-│   ├── stb_vorbis.c        # OGG Vorbis audio decoding
-│   ├── dr_mp3.h            # MP3 audio decoding
-│   ├── fast_obj.h          # Wavefront .obj + .mtl 3D mesh loading
-│   └── cgltf.h             # Khronos .glb / .gltf 2.0 3D scene loading
+├── glangc.py                 # G-Lang lexer, parser, safety checker, and cross-platform C99 transpiler
+├── glang_runtime.h           # Virtual Data Stack arena allocator & core vector/matrix types
+├── glang_math.h              # Full GLSL-style scalar, vector, relational, and mat2/mat3/mat4 math library
+├── glang_sdl.h               # Cross-platform SDL3 windowing, input, audio, OpenGL 3.3 & model/texture loader
+├── glang_opengl.h            # Standalone Win32 OpenGL 3.3 backend
+├── glang_win32.h             # Standalone Win32 GDI software framebuffer backend
+├── third_party/              # Bundled single-header C asset decoders (zero extra DLLs)
+│   ├── stb_image.h           # PNG, JPG, TGA, BMP, GIF, HDR image decoding
+│   ├── stb_vorbis.c          # OGG Vorbis audio decoding
+│   ├── dr_mp3.h              # MP3 audio decoding
+│   ├── fast_obj.h            # Wavefront .obj + .mtl 3D mesh loading
+│   └── cgltf.h               # Khronos .glb / .gltf 2.0 3D scene loading
 ├── examples/
+│   ├── assets/               # Sample 3D models, textures, and audio effects for the demos
+│   │   ├── models/           # Duck.glb, alien.obj
+│   │   ├── images/           # uv-texture.png, uv_grid.jpg
+│   │   └── audio/            # Electronic_Chime.mp3, phaseJump1.ogg, Pling.wav
+│   ├── model_viewer.gl       # Interactive .glb/.obj viewer with textures, wireframe/hidden-line & AA grid
 │   ├── textured_quad_demo.gl # Custom stack Mesh (VBO/EBO) & procedural RGBA Texture demo
 │   ├── cube_demo.gl          # Interactive 3D spinning cube with WASD/mouse orbit & zoom camera
 │   ├── audio_demo.gl         # Procedural Data Stack synthesizer & SDL3 AudioStream SFX demo
@@ -39,7 +44,7 @@ G-Lang/
 │   ├── sphere_tracer.gl      # CPU software raytracer
 │   └── math_test.gl          # Automated GLSL math, swizzle & matrix verification suite
 ├── .gitignore
-├── LICENSE                 # CC0 1.0 Universal (Public Domain)
+├── LICENSE                   # CC0 1.0 Universal (Public Domain)
 └── README.md
 ```
 
@@ -81,9 +86,8 @@ int main(string[] args) {
     return 0;
 }
 ```
-
-### 2. SDL3 Windowing & Input (`glang_sdl.h`)
-Query frame-accurate keyboard, mouse, scroll wheel, and gamepad states directly in G-Lang:
+### 2. SDL3 Windowing, Input & Render State (`glang_sdl.h`)
+Query frame-accurate keyboard, mouse, scroll wheel, and gamepad states—and toggle OpenGL 3.3 wireframe, color-mask, polygon-offset, and alpha-blending state—directly in G-Lang:
 
 ```glsl
 float dt = gl_get_dt(win);
@@ -127,7 +131,7 @@ shader CubeShader {
 ```
 
 ### 4. Custom Stack Meshes & Textures (`glang_sdl.h`)
-G-Lang's gl_tex_load() supports PNG, JPG, TGA, BMP, GIF, and HDR out of the box via the bundled third_party/stb_image.h - or you can build vertex/index buffers and RGBA textures directly on the Data Stack (`stack float[]`, `stack uint[]`) and upload them to OpenGL 3.3 without manual pointer math:
+G-Lang's `gl_tex_load()` supports PNG, JPG, TGA, BMP, GIF, and HDR out of the box via the bundled `third_party/stb_image.h` — or you can build vertex/index buffers and RGBA textures directly on the Data Stack (`stack float[]`, `stack uint[]`) and upload them to OpenGL 3.3 without manual pointer math:
 
 ```glsl
 Mesh quad = gl_mesh_create(verts, 4, indices);
@@ -141,7 +145,7 @@ quad.draw();
 ```
 
 ### 5. SDL3 Audio Streams & Procedural Sound (`glang_sdl.h`)
-G-Lang's gl_sound_load() supports WAV, MP3, and OGG out of the box via SDL3 and the bundled third_party/dr_mp3.h and third_party/stb_vorbis.c with zero extra DLLs — or you can synthesize normalized `[-1.0, 1.0]` PCM sound effects directly on the Data Stack (`stack float[]`) and play them back via SDL3's `SDL_AudioStream` with pitch, volume, and seamless looping controls:
+G-Lang's `gl_sound_load()` supports WAV, MP3, and OGG out of the box via SDL3 and the bundled `third_party/dr_mp3.h` and `third_party/stb_vorbis.c` with zero extra DLLs — or you can synthesize normalized `[-1.0, 1.0]` PCM sound effects directly on the Data Stack (`stack float[]`) and play them back via SDL3's `SDL_AudioStream` with pitch, volume, and seamless looping controls:
 
 ```glsl
 Sound sfx = gl_sound_create_pcm(samples, 44100, 1);
@@ -150,17 +154,20 @@ sfx.set_pitch(1.1);
 sfx.play();
 ```
 
-### 6. 3D Model Loading (`.obj`, `.glb`, `.gltf`) (`glang_sdl.h`)
-G-Lang's gl_mesh_load() loads Wavefront .obj and Khronos .glb / .gltf models out of the box via the bundled third_party/fast_obj.h and third_party/cgltf.h - your loaded models and scenes go directly into a GPU `Mesh` with pre-configured interleaved vertex attributes (`location = 0` `vec3 aPos`, `location = 1` `vec3 aNormal`, `location = 2` `vec2 aUV`):
+### 6. 3D Model & Material Loading (`.obj`, `.glb`, `.gltf`) (`glang_sdl.h`)
+G-Lang's `gl_mesh_load()` loads Wavefront `.obj` and Khronos `.glb` / `.gltf` models out of the box via the bundled `third_party/fast_obj.h` and `third_party/cgltf.h` into a GPU `Mesh` with an 11-float interleaved vertex layout (`location = 0` `vec3 aPos`, `location = 1` `vec3 aNormal`, `location = 2` `vec2 aUV`, `location = 3` `vec3 aColor`). Companion function `gl_tex_load_model()` automatically extracts embedded glTF/GLB textures or Wavefront `.mtl` diffuse maps (`map_Kd`), falling back to a `1x1` white texture when untextured:
 
 ```glsl
-extern Mesh gl_mesh_load(string path);
+extern Mesh    gl_mesh_load(string path);
+extern Texture gl_tex_load_model(string path, bool filter_linear);
 
-Mesh model = gl_mesh_load("assets/spaceship.glb"); // or "assets/teapot.obj"
+Mesh model     = gl_mesh_load("examples/assets/models/Duck.glb");
+Texture matTex = gl_tex_load_model("examples/assets/models/Duck.glb", true);
+matTex.bind(0);
 model.draw();
 model.destroy();
+matTex.destroy();
 ```
-
 
 ---
 
@@ -172,24 +179,31 @@ model.destroy();
 3. **SDL3 Development Libraries**
 
 ### Setting Up SDL3 (Windows 11)
-1. Download the latest **`SDL3-devel-3.x.x-mingw.tar.gz`** archive from the [official SDL3 Releases page](https://github.com).
+1. Download the latest **`SDL3-devel-3.x.x-mingw.tar.gz`** archive from the [official SDL3 Releases page](https://github.com "SDL3 official GitHub releases").
 2. Extract the archive and copy the contents of `x86_64-w64-mingw32/` into your repository root as follows:
    * Copy `include/` → `G-Lang/sdl3/include/`
    * Copy `lib/` → `G-Lang/sdl3/lib/`
-   * Copy `bin/SDL3.dll` → `G-Lang/SDL3.dll` (next to `glangc.py`)
+   * Copy `bin/SDL3.dll` → `G-Lang/SDL3.dll` (next to `glangc.py`; automatically copied beside built `.exe` files)
 
 ### Setting Up SDL3 (macOS & Linux)
 * **macOS (Homebrew):** `brew install sdl3`
 * **Linux:** Install your distro's `libsdl3-dev` / `sdl3-devel` package (auto-detected via `pkg-config`).
 
 ---
-
 ## Building & Running Examples
 
-`glangc.py` automatically detects Windows, macOS, and Linux, and supports `--web` (Emscripten) and `--c-only` flags:
+`glangc.py` automatically detects Windows, macOS, and Linux, and supports `--web` (Emscripten) and `--c-only` flags. Built executables can be launched from the repo root terminal or directly from Windows Explorer:
 
 ```powershell
 python glangc.py <source.gl> [--web] [--c-only]
+```
+
+### Interactive 3D Model Viewer (`SDL3` + `OpenGL 3.3`)
+Switch between `Duck.glb` and `alien.obj` (`1`/`2`), cycle default material and UV test textures (`T`), toggle normal debug shading (`N`), cycle solid / wireframe overlay / hidden-line wireframe (`F`), pause turntable spin (`Space`), reset the camera (`R`), and orbit/zoom/pan over an anti-aliased procedural ground grid:
+
+```powershell
+python glangc.py examples\model_viewer.gl
+.\examples\model_viewer.exe
 ```
 
 ### Textured Stack Mesh & Procedural RGBA Texture (`SDL3` + `OpenGL 3.3`)
