@@ -42,6 +42,7 @@ G-Lang/
 │   ├── audio_demo.gl         # Procedural Data Stack synthesizer & SDL3 AudioStream SFX demo
 │   ├── triangle_demo.gl      # Hardware-accelerated OpenGL 3.3 shader demo
 │   ├── sphere_tracer.gl      # CPU software raytracer
+│   ├── math_demo.gl          # GLSL reflect, refract, mix, smoothstep & mat4 inverse demo
 │   └── math_test.gl          # Automated GLSL math, swizzle & matrix verification suite
 ├── .gitignore
 ├── LICENSE                   # CC0 1.0 Universal (Public Domain)
@@ -234,6 +235,12 @@ python glangc.py examples\triangle_demo.gl
 ```powershell
 python glangc.py examples\sphere_tracer.gl
 .\examples\sphere_tracer.exe
+```
+
+### GLSL Vector & Matrix Math Demo
+```powershell
+python glangc.py examples\math_demo.gl
+.\examples\math_demo.exe
 ```
 
 ### GLSL Math & Operator Parity Test Suite
