@@ -20,6 +20,7 @@ G-Lang combines the clean, math-friendly syntax of **GLSL** with a zero-heap, co
 ```text
 G-Lang/
 ├── glangc.py                 # G-Lang lexer, parser, safety checker, and cross-platform C99 transpiler
+├── common_externs.gl         # Shared SDL3, OpenGL 3.3, mesh, texture, model & audio extern declarations
 ├── glang_runtime.h           # Virtual Data Stack arena allocator & core vector/matrix types
 ├── glang_math.h              # Full GLSL-style scalar, vector, relational, and mat2/mat3/mat4 math library
 ├── glang_sdl.h               # Cross-platform SDL3 windowing, input, audio, OpenGL 3.3 & model/texture loader
