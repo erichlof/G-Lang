@@ -1,0 +1,59 @@
+// common_externs.gl
+// Shared SDL3, OpenGL 3.3, Mesh, Texture, Model & Audio extern declarations
+
+// Windowing, Timing & Viewport
+extern uint64  gl_win_open(string title, int width, int height);
+extern bool    gl_win_poll(uint64 win);
+extern void    gl_win_swap(uint64 win);
+extern float   gl_get_time(uint64 win);
+extern float   gl_get_dt(uint64 win);
+extern ivec2   gl_win_size(uint64 win);
+
+// Keyboard, Mouse & Gamepad Input
+extern bool    gl_key_down(uint64 win, int scancode);
+extern bool    gl_key_pressed(uint64 win, int scancode);
+extern bool    gl_key_released(uint64 win, int scancode);
+extern vec2    gl_mouse_pos(uint64 win);
+extern vec2    gl_mouse_delta(uint64 win);
+extern vec2    gl_mouse_wheel(uint64 win);
+extern bool    gl_mouse_down(uint64 win, int button);
+extern bool    gl_mouse_pressed(uint64 win, int button);
+extern void    gl_mouse_set_relative(uint64 win, bool enabled);
+extern float   gl_gamepad_axis(uint64 win, int axis);
+extern bool    gl_gamepad_down(uint64 win, int button);
+
+// Clear & OpenGL 3.3 Render State
+extern void    gl_clear(vec3 color);
+extern void    gl_clear_depth(vec3 color);
+extern void    gl_set_wireframe(bool enabled);
+extern void    gl_set_color_write(bool enabled);
+extern void    gl_set_poly_offset(bool enabled);
+extern void    gl_set_alpha_blend(bool enabled);
+
+// Meshes & 3D Models (.obj, .glb, .gltf)
+extern Mesh    gl_mesh_create(link float[] verts, int stride_floats, link uint[] indices);
+extern void    gl_mesh_layout(Mesh mesh, int attrib_idx, int count, int offset_floats);
+extern Mesh    gl_mesh_load(string path);
+extern void    gl_mesh_draw(Mesh mesh);
+extern void    gl_mesh_destroy(Mesh mesh);
+
+// Textures & Embedded/MTL Model Materials
+extern Texture gl_tex_create_rgba(link uint[] pixels, int width, int height, bool filter_linear);
+extern Texture gl_tex_load(string path, bool filter_linear);
+extern Texture gl_tex_load_bmp(string path, bool filter_linear);
+extern Texture gl_tex_load_model(string path, bool filter_linear);
+extern void    gl_tex_bind(Texture tex, int slot);
+extern void    gl_tex_destroy(Texture tex);
+
+// SDL3 Audio Streams & Sound Effects (.wav, .mp3, .ogg, PCM)
+extern Sound   gl_sound_create_pcm(link float[] samples, int sample_rate, int channels);
+extern Sound   gl_sound_load(string path);
+extern void    gl_sound_play(Sound sfx);
+extern void    gl_sound_loop(Sound sfx);
+extern void    gl_sound_update(Sound sfx);
+extern void    gl_sound_stop(Sound sfx);
+extern void    gl_sound_pause(Sound sfx);
+extern void    gl_sound_resume(Sound sfx);
+extern void    gl_sound_set_volume(Sound sfx, float vol);
+extern void    gl_sound_set_pitch(Sound sfx, float pitch);
+extern void    gl_sound_destroy(Sound sfx);
