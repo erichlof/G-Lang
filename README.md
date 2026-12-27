@@ -88,6 +88,7 @@ int main(string[] args) {
     return 0;
 }
 ```
+
 ### 2. SDL3 Windowing, Input & Render State (`glang_sdl.h`)
 Query frame-accurate keyboard, mouse, scroll wheel, and gamepad states—and toggle OpenGL 3.3 wireframe, color-mask, polygon-offset, and alpha-blending state—directly in G-Lang:
 
@@ -100,6 +101,14 @@ if (gl_mouse_down(win, GL_MOUSE_LEFT)) {
     yaw -= delta.x * 0.008;
 }
 vec2 scroll = gl_mouse_wheel(win);
+```
+
+### 2B. Shared Extern Declarations (`#include`)
+Instead of repeating SDL3, OpenGL 3.3, mesh, texture, and audio `extern` declarations at the top of every program, include the root `common_externs.gl` file. `glangc.py` resolves paths relative to the current `.gl` file first and falls back to the repository root, tracking included files automatically so nested includes are parsed only once:
+
+```glsl
+#include "common_externs.gl"
+extern int printf(string fmt, ...); // Optional per-file extern
 ```
 
 ### 3. Inline `shader` Blocks
