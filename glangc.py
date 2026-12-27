@@ -204,9 +204,13 @@ class SliceExpr:
 # =========================================================================
 
 class Parser:
-	def __init__(self, tokens: List[Token]):
+	def __init__(self, tokens: List[Token], current_file: str = "", included_files: Optional[set] = None):
 		self.tokens = tokens
 		self.pos = 0
+		self.current_file = os.path.abspath(current_file) if current_file else ""
+		self.included_files = included_files if included_files is not None else set()
+		if self.current_file:
+			self.included_files.add(self.current_file)
 
 	def cur(self) -> Token:
 		return self.tokens[self.pos]
@@ -234,7 +238,9 @@ class Parser:
 	def parse_program(self) -> List[object]:
 		items = []
 		while self.cur().kind != "EOF":
-			if self.cur().val == "struct":
+			if self.cur().kind == "PREPROC":
+				items.extend(self.parse_include())
+			elif self.cur().val == "struct":
 				items.append(self.parse_struct())
 			elif self.cur().val == "extern":
 				items.append(self.parse_extern())
@@ -243,6 +249,38 @@ class Parser:
 			else:
 				items.append(self.parse_func())
 		return items
+
+	def parse_include(self) -> List[object]:
+		tok = self.eat("PREPROC")
+		m = re.match(r'^#\s*include\s+"([^"]+)"\s*$', tok.val.strip())
+		if not m:
+			raise SyntaxError(f"Line {tok.line}: Unsupported preprocessor directive '{tok.val}'")
+
+		rel_inc = m.group(1)
+		candidates = []
+		if self.current_file:
+			candidates.append(os.path.join(os.path.dirname(self.current_file), rel_inc))
+		repo_dir = os.path.dirname(os.path.abspath(__file__))
+		candidates.append(os.path.join(repo_dir, rel_inc))
+		candidates.append(rel_inc)
+
+		resolved = None
+		for cand in candidates:
+			if os.path.isfile(cand):
+				resolved = os.path.abspath(cand)
+				break
+
+		if resolved is None:
+			raise FileNotFoundError(f"Line {tok.line}: Included file not found: '{rel_inc}'")
+
+		if resolved in self.included_files:
+			return []
+
+		with open(resolved, "r", encoding="utf-8") as inc_f:
+			inc_source = inc_f.read()
+
+		inc_tokens = tokenize(inc_source)
+		return Parser(inc_tokens, current_file=resolved, included_files=self.included_files).parse_program()
 
 	# Add these two methods inside class Parser:
 	def parse_shader(self) -> ShaderDecl:
@@ -1709,7 +1747,7 @@ def main():
 		source = f.read()
 
 	tokens = tokenize(source)
-	ast = Parser(tokens).parse_program()
+	ast = Parser(tokens, current_file=src_path).parse_program()
 	c_code = C99CodeGen().generate(ast)
 
 	with open(c_path, "w", encoding="utf-8") as f:
