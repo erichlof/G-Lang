@@ -1,45 +1,9 @@
 // examples/model_viewer.gl
 // Interactive 3D Model Viewer (.glb & .obj) with 3-way Texture Toggle & Audio SFX
 
-// -----------------------------------------------------------------------------
-// External Runtime & SDL3 / OpenGL 3.3 Bindings
-// -----------------------------------------------------------------------------
-extern uint64  gl_win_open(string title, int width, int height);
-extern bool    gl_win_poll(uint64 win);
-extern void    gl_win_swap(uint64 win);
-extern float   gl_get_dt(uint64 win);
-extern ivec2   gl_win_size(uint64 win);
+// include shared SDL3, OpenGL 3.3, Mesh, Texture, Model & Audio extern declarations
+#include "common_externs.gl"
 
-extern bool    gl_key_down(uint64 win, int scancode);
-extern bool    gl_key_pressed(uint64 win, int scancode);
-extern bool    gl_mouse_down(uint64 win, int button);
-extern vec2    gl_mouse_delta(uint64 win);
-extern vec2    gl_mouse_wheel(uint64 win);
-
-extern void    gl_clear(vec3 color);
-extern void    gl_clear_depth(vec3 color);
-extern void    gl_set_wireframe(bool enabled);
-extern void    gl_set_color_write(bool enabled);
-extern void    gl_set_poly_offset(bool enabled);
-extern void    gl_set_alpha_blend(bool enabled);
-
-// 11-float interleaved layout: 0: vec3 aPos, 1: vec3 aNormal, 2: vec2 aUV, 3: vec3 aColor
-extern Mesh    gl_mesh_load(string path);
-extern void    gl_mesh_draw(Mesh mesh);
-extern void    gl_mesh_destroy(Mesh mesh);
-extern Mesh    gl_mesh_create(link float[] verts, int stride_floats, link uint[] indices);
-extern void    gl_mesh_layout(Mesh mesh, int attrib_idx, int count, int offset_floats);
-
-extern Texture gl_tex_load(string path, bool filter_linear);
-extern Texture gl_tex_load_model(string path, bool filter_linear);
-extern void    gl_tex_bind(Texture tex, int slot);
-extern void    gl_tex_destroy(Texture tex);
-
-extern Sound   gl_sound_load(string path);
-extern void    gl_sound_play(Sound sfx);
-extern void    gl_sound_set_volume(Sound sfx, float vol);
-extern void    gl_sound_set_pitch(Sound sfx, float pitch);
-extern void    gl_sound_destroy(Sound sfx);
 
 // -----------------------------------------------------------------------------
 // Inline 3D PBR-Lite / Studio Lit Shader
