@@ -1,11 +1,8 @@
+// include shared SDL3, OpenGL 3.3, Mesh, Texture, Model & Audio extern declarations
+#include "common_externs.gl"
+
 extern int printf(string fmt, ...);
-extern uint64 gl_win_open(string title, int width, int height);
-extern bool gl_win_poll(uint64 win);
-extern void gl_win_swap(uint64 win);
-extern float gl_get_time(uint64 win);
-extern bool gl_key_pressed(uint64 win, int scancode);
-extern void gl_clear(vec3 color);
-extern Sound gl_sound_create_pcm(link float[] samples, int sample_rate, int channels);
+
 
 int main(string[] args) {
 	uint64 win = gl_win_open("G-Lang SDL3 Audio Demo (1: Laser | 2: Coin | 3: Boom | 4: Loop Drone | S: Stop)", 900, 420);
