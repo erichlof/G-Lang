@@ -1,27 +1,10 @@
+// include shared SDL3, OpenGL 3.3, Mesh, Texture, Model & Audio extern declarations
+#include "common_externs.gl"
+
 extern int printf(string fmt, ...);
-extern uint64 gl_win_open(string title, int width, int height);
-extern bool gl_win_poll(uint64 win);
-extern void gl_win_swap(uint64 win);
-extern float gl_get_time(uint64 win);
-extern float gl_get_dt(uint64 win);
-extern ivec2 gl_win_size(uint64 win);
-extern bool gl_key_down(uint64 win, int scancode);
-extern bool gl_key_pressed(uint64 win, int scancode);
-extern bool gl_key_released(uint64 win, int scancode);
-extern vec2 gl_mouse_pos(uint64 win);
-extern vec2 gl_mouse_delta(uint64 win);
-extern vec2 gl_mouse_wheel(uint64 win);
-extern bool gl_mouse_down(uint64 win, int button);
-extern bool gl_mouse_pressed(uint64 win, int button);
-extern void gl_mouse_set_relative(uint64 win, bool enabled);
-extern float gl_gamepad_axis(uint64 win, int axis);
-extern bool gl_gamepad_down(uint64 win, int button);
-extern void gl_clear(vec3 color);
-extern void gl_clear_depth(vec3 color);
 extern void gl_draw_demo_triangle();
 extern void gl_draw_demo_cube();
 
-extern int printf(string fmt, ...);
 
 shader CubeShader {
 	vertex {
