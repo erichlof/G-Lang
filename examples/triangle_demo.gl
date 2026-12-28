@@ -1,10 +1,8 @@
-// Declare the OpenGL runtime helpers
-extern uint64 gl_win_open(string title, int width, int height);
-extern bool gl_win_poll(uint64 win);
-extern void gl_win_swap(uint64 win);
-extern float gl_get_time(uint64 win);
-extern void gl_clear(vec3 color);
+// include shared SDL3, OpenGL 3.3, Mesh, Texture, Model & Audio extern declarations
+#include "common_externs.gl"
+
 extern void gl_draw_demo_triangle();
+
 
 // Inline GPU Shader Program
 shader GradientTriangle
