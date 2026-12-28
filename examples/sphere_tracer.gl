@@ -1,95 +1,197 @@
-// 1. C Interop: Bind directly to a lightweight cross-platform window library (MiniFB)
-extern uint64 win_open(string title, int width, int height);
-extern int win_update(uint64 window, link uint[] buffer);
-extern bool win_wait_sync(uint64 window);
+// examples/sphere_tracer.gl
+// CPU Software Sphere Raycaster displayed via SDL3 + OpenGL 3.3
 
-// 2. Standard GLSL-style structs (copied by value on the call stack)
-struct Ray
-{
-	vec3 origin;
-	vec3 dir;
-};
+// include shared SDL3, OpenGL 3.3, Mesh, Texture, Model & Audio extern declarations
+#include "common_externs.gl"
 
-struct Sphere 
-{
-	vec3 center;
-	float radius;
-};
-
-// 3. Pure GLSL math function using 'in' value semantics
-bool hitSphere(in Sphere s, in Ray r) 
-{
-	vec3 oc = r.origin - s.center;
-	float a = dot(r.dir, r.dir);
-	float b = 2.0 * dot(oc, r.dir);
-	float c = dot(oc, oc) - s.radius * s.radius;
-	float discriminant = b * b - 4.0 * a * c;
-	
-	return discriminant > 0.0;
-}
-
-// Helper to convert float RGB (0.0 - 1.0) into a 32-bit Windows pixel (0x00RRGGBB)
-uint packColor(vec3 col) 
-{
-	uvec3 c = uvec3(clamp(col, 0.0, 1.0) * 255.0);
-	return (c.r << 16) | (c.g << 8) | c.b;
-}
-
-// 4. Entry Point
-int main(string[] args) 
-{
-	int width = 800;
-	int height = 600;
-	float aspect = float(width) / float(height);
-
-	// Allocate the framebuffer on the Data Stack instead of malloc()
-	// Automatically zero-initialized (all black) and freed when main() exits
-	stack uint[width * height] framebuffer;
-	framebuffer.resize(width * height);
-
-	// Set up our scene on the normal call stack
-	Sphere target = Sphere(vec3(0, 0, -3), 1.0);
-	vec3 cameraOrigin = vec3(0, 0, 0);
-
-	// Open the Windows 11 window
-	uint64 window = win_open("GLSL-Systems Sphere Tracer", width, height);
-	if (window == 0) 
-		return 1;
-
-	// Render loop
-	while (win_wait_sync(window)) 
-	{	
-		// Loop over every pixel
-		for (int y = 0; y < height; y++) 
-		{
-			for (int x = 0; x < width; x++) 
-			{	
-				// Normalized Device Coordinates (-1.0 to 1.0), flipping Y for Windows top-down screen
-				vec2 uv = vec2(float(x) / float(width), float(y) / float(height)) * 2.0 - 1.0;
-				uv.x *= aspect;
-				uv.y = -uv.y; 
-
-				// Construct ray from camera through the pixel
-				Ray r = Ray(cameraOrigin, normalize(vec3(uv, -1.0)));
-
-				// Shade pixel: White on hit, Black on miss
-				vec3 color = vec3(0.6, 0.8, 1.0);
-				if (hitSphere(target, r)) 
-				{
-					color = vec3(1.0, 0.0, 1.0); 
-				}
-
-				// Write directly into the Data Stack framebuffer
-				framebuffer[y * width + x] = packColor(color);
-			}
+shader BlitShader {
+	vertex {
+		#version 330 core
+		layout(location = 0) in vec2 aPos;
+		layout(location = 1) in vec2 aUV;
+		out vec2 vUV;
+		void main() {
+			vUV = aUV;
+			gl_Position = vec4(aPos, 0.0, 1.0);
 		}
+	}
+	fragment {
+		#version 330 core
+		in vec2 vUV;
+		uniform sampler2D uFrame;
+		out vec4 FragColor;
+		void main() {
+			FragColor = texture(uFrame, vUV);
+		}
+	}
+}
 
-		// Pass a safe 'link' slice of our stack framebuffer to the C window API
-		if (win_update(window, framebuffer) < 0) 
-		{
-			break; // Exit if user closes the window
+float intersect_sphere(vec3 ro, vec3 rd, vec3 center, float radius) {
+	vec3 oc = ro - center;
+	float b = dot(oc, rd);
+	float c = dot(oc, oc) - radius * radius;
+	float h = b * b - c;
+	if (h < 0.0) {
+		return -1.0;
+	}
+	float s = sqrt(h);
+	float t0 = -b - s;
+	if (t0 > 0.001) {
+		return t0;
+	}
+	float t1 = -b + s;
+	if (t1 > 0.001) {
+		return t1;
+	}
+	return -1.0;
+}
+
+uint pack_rgba(vec3 rgb) {
+	vec3 c = clamp(rgb, 0.0, 1.0);
+	uint r = uint(c.r * 255.0);
+	uint g = uint(c.g * 255.0);
+	uint b = uint(c.b * 255.0);
+	return r | (g << 8u) | (b << 16u) | 0xFF000000u;
+}
+
+Mesh build_fullscreen_quad() {
+	stack float verts[16];
+	stack uint  indices[6];
+
+	// x, y, u, v (flip V so row 0 of CPU buffer sits at top of window)
+	verts.push(-1.0); verts.push(-1.0); verts.push(0.0); verts.push(1.0);
+	verts.push( 1.0); verts.push(-1.0); verts.push(1.0); verts.push(1.0);
+	verts.push( 1.0); verts.push( 1.0); verts.push(1.0); verts.push(0.0);
+	verts.push(-1.0); verts.push( 1.0); verts.push(0.0); verts.push(0.0);
+
+	indices.push(0u); indices.push(1u); indices.push(2u);
+	indices.push(0u); indices.push(2u); indices.push(3u);
+
+	Mesh quad = gl_mesh_create(verts, 4, indices);
+	gl_mesh_layout(quad, 0, 2, 0);
+	gl_mesh_layout(quad, 1, 2, 2);
+	return quad;
+}
+
+vec3 trace_ray(vec3 ro, vec3 rd, float time_sec) {
+	vec3 s0 = vec3(-1.15, 0.0 + sin(time_sec * 1.4) * 0.15, -3.5);
+	vec3 s1 = vec3( 0.0,  0.15 + cos(time_sec * 1.1) * 0.15, -3.0);
+	vec3 s2 = vec3( 1.15, 0.0 - sin(time_sec * 1.4) * 0.15, -3.5);
+
+	float best_t = 10000.0;
+	int hit_id = -1;
+
+	float t0 = intersect_sphere(ro, rd, s0, 0.62);
+	if (t0 > 0.0 && t0 < best_t) {
+		best_t = t0;
+		hit_id = 0;
+	}
+	float t1 = intersect_sphere(ro, rd, s1, 0.72);
+	if (t1 > 0.0 && t1 < best_t) {
+		best_t = t1;
+		hit_id = 1;
+	}
+	float t2 = intersect_sphere(ro, rd, s2, 0.62);
+	if (t2 > 0.0 && t2 < best_t) {
+		best_t = t2;
+		hit_id = 2;
+	}
+
+	// Ground plane at y = -0.85
+	if (rd.y < -0.0001) {
+		float tp = (-0.85 - ro.y) / rd.y;
+		if (tp > 0.001 && tp < best_t) {
+			best_t = tp;
+			hit_id = 3;
 		}
 	}
 
+	if (hit_id == -1) {
+		float sky = clamp(rd.y * 0.5 + 0.5, 0.0, 1.0);
+		return mix(vec3(0.12, 0.14, 0.20), vec3(0.32, 0.52, 0.82), sky);
+	}
+
+	vec3 hit_pos = ro + rd * best_t;
+	vec3 normal = vec3(0.0, 1.0, 0.0);
+	vec3 albedo = vec3(0.8);
+
+	if (hit_id == 0) {
+		normal = normalize(hit_pos - s0);
+		albedo = vec3(0.92, 0.32, 0.26);
+	} else if (hit_id == 1) {
+		normal = normalize(hit_pos - s1);
+		albedo = vec3(0.28, 0.86, 0.58);
+	} else if (hit_id == 2) {
+		normal = normalize(hit_pos - s2);
+		albedo = vec3(0.30, 0.58, 0.96);
+	} else {
+		float cx = floor(hit_pos.x * 1.5);
+		float cz = floor(hit_pos.z * 1.5);
+		float parity = mod(cx + cz, 2.0);
+		albedo = mix(vec3(0.22, 0.24, 0.29), vec3(0.62, 0.65, 0.72), abs(parity));
+	}
+
+	vec3 light_dir = normalize(vec3(0.6, 0.9, 0.7));
+	float diff = max(dot(normal, light_dir), 0.0);
+	vec3 view_dir = normalize(ro - hit_pos);
+	vec3 half_vec = normalize(light_dir + view_dir);
+	float spec = pow(max(dot(normal, half_vec), 0.0), 40.0) * 0.4;
+
+	vec3 col = albedo * (0.20 + diff * 0.85) + vec3(spec);
+	return pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
+}
+
+int main(string[] args) {
+	int w = 640;
+	int h = 480;
+	uint64 win = gl_win_open("G-Lang CPU Sphere Raycaster (Space: Pause | ESC: Quit)", w, h);
+	if (win == 0u) {
+		return 1;
+	}
+
+	Shader prog = gl_shader_compile(BlitShader);
+	Mesh quad = build_fullscreen_quad();
+
+	stack uint pixels[307200];
+	pixels.resize(w * h);
+
+	float aspect = float(w) / float(h);
+	float sim_time = 0.0;
+	bool paused = false;
+
+	while (gl_win_poll(win)) {
+		float dt = gl_get_dt(win);
+		if (gl_key_pressed(win, GL_KEY_SPACE)) {
+			paused = !paused;
+		}
+		if (!paused) {
+			sim_time += dt;
+		}
+
+		vec3 ro = vec3(0.0, 0.1, 0.4);
+		int idx = 0;
+		for (int y = 0; y < h; y++) {
+			float ny = 1.0 - 2.0 * ((float(y) + 0.5) / float(h));
+			for (int x = 0; x < w; x++) {
+				float nx = (2.0 * ((float(x) + 0.5) / float(w)) - 1.0) * aspect;
+				vec3 rd = normalize(vec3(nx, ny, -1.6));
+				vec3 rgb = trace_ray(ro, rd, sim_time);
+				pixels[idx] = pack_rgba(rgb);
+				idx++;
+			}
+		}
+
+		Texture frameTex = gl_tex_create_rgba(pixels, w, h, true);
+		gl_clear(vec3(0.08, 0.09, 0.12));
+		prog.use();
+		frameTex.bind(0);
+		prog.set("uFrame", 0);
+		quad.draw();
+		frameTex.destroy();
+
+		gl_win_swap(win);
+	}
+
+	quad.destroy();
 	return 0;
 }
