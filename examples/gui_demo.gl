@@ -1,0 +1,91 @@
+// examples/gui_demo.gl
+// Minimal standalone test for microui + live-scaled ProggyForever GUI
+
+// include shared SDL3, OpenGL 3.3, Mesh, Texture, Model & Audio extern declarations
+#include "common_externs.gl"
+#include "gui_externs.gl"
+
+int main(string[] args) {
+	uint64 win = gl_win_open("G-Lang GUI Demo (microui + ProggyForever)", 960, 640);
+	if (win == 0u) {
+		return 1;
+	}
+
+	vec3  bgColor    = vec3(0.11, 0.13, 0.17);
+	float speed      = 1.0;
+	float fontScale  = 0.5625;
+	bool  pulseBg    = false;
+	int   clickCount = 0;
+	float elapsed    = 0.0;
+
+	while (gl_win_poll(win)) {
+		float dt = gl_get_dt(win);
+		elapsed += dt * speed;
+
+		vec3 clearCol = bgColor;
+		if (pulseBg) {
+			float wave = 0.5 + 0.5 * sin(elapsed * 2.0);
+			clearCol = bgColor * (0.65 + 0.55 * wave);
+		}
+		gl_clear_depth(clearCol);
+
+		gui_begin(win);
+
+		if (gui_window_begin("Live Telemetry", 348, 24, 280, 150)) {
+			gui_row_single(-1, 24);
+			gui_label_int("Clicks: ", clickCount);
+			if (dt > 0.0001) {
+				gui_label_float("FPS: ", 1.0 / dt, 1);
+			}
+			gui_label_vec3("RGB: ", bgColor, 2);
+			gui_window_end();
+		}
+		
+		if (gui_window_begin("G-Lang Inspector", 24, 24, 340, 380)) {
+			gui_row_single(-1, 24);
+			gui_label("ProggyForever + microui");
+			gui_text("Drag title bar or adjust controls to update the viewport live.");
+
+			if (gui_header("Actions")) {
+				gui_row_pair(140, -1, 26);
+				if (gui_button("Increment")) {
+					clickCount += 1;
+				}
+				if (gui_button("Reset")) {
+					bgColor = vec3(0.11, 0.13, 0.17);
+					speed = 1.0;
+					fontScale = 0.5625;
+					pulseBg = false;
+					clickCount = 0;
+				}
+
+				gui_row_single(-1, 24);
+				gui_label_int("Clicks: ", clickCount);
+				if (dt > 0.0001) {
+					gui_label_float("FPS: ", 1.0 / dt, 1);
+				}
+			}
+
+			if (gui_header("Display & Animation")) {
+				gui_row_single(-1, 24);
+				pulseBg = gui_checkbox("Pulse Background", pulseBg);
+				speed = gui_slider("Speed", speed, 0.1, 4.0);
+				fontScale = gui_slider("Font Scale", fontScale, 0.35, 1.5);
+			}
+
+			if (gui_header("Clear Color")) {
+				gui_row_single(-1, 24);
+				gui_label_vec3("RGB: ", bgColor, 2);
+				bgColor = gui_color_rgb("Background", bgColor);
+			}
+
+			gui_window_end();
+		}
+		gui_end();
+
+		gui_set_font_scale(fontScale);
+		gl_win_swap(win);
+	}
+
+	return 0;
+}
