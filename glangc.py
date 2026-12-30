@@ -775,6 +775,10 @@ class C99CodeGen:
 			elif isinstance(node, ShaderDecl):
 				self.shaders[node.name] = node
 
+		if "gui_begin" in self.funcs:
+			self.emit('#include "glang_gui.h"')
+			self.emit("")
+
 		# Pass 2: Emit declarations
 		for node in program:
 			if isinstance(node, StructDecl):
