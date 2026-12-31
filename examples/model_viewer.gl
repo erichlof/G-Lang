@@ -430,9 +430,8 @@ int main(string[] args) {
 
 		// Pass 4: Floating Controls & Telemetry Panels (microui + ProggyForever)
 		gui_begin(win);
-
+		anyPanelOpen = false;
 		
-
 		if (gui_window_begin("Controls", 16, 16, 290, 390)) {
 
 			anyPanelOpen = true;
@@ -518,11 +517,10 @@ int main(string[] args) {
 
 		if (!anyPanelOpen) {
 			panelsOpen = false;
-			if (gui_window_begin("UI", 16, 16, 92, 64)) {
-				gui_row_single(-1, 24);
+			if (gui_overlay_begin("UI", 16, 16, 120, 48)) {
+				gui_row_single(-1, 0);
 				if (gui_button("Open UI")) {
 					panelsOpen = true;
-					anyPanelOpen = true;
 					gui_window_set_open("Controls", true);
 					gui_window_set_open("Camera / Telemetry", true);
 					sfxToggleTex.set_pitch(1.2);
