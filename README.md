@@ -207,8 +207,8 @@ gui_begin(win);
 if (showUI) {
     if (gui_window_begin("Controls", 16, 16, 260, 220)) {
         gui_label_int("FPS", fps);
-        gui_label_float("Scale", modelScale);
-        gui_label_vec3("Target", target);
+        gui_label_float("Scale", modelScale, 2);
+        gui_label_vec3("Target", target, 2);
         tint = gui_color_rgb("Tint", tint);
         gui_window_end();
     }
