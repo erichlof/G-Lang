@@ -21,8 +21,9 @@
 #include "third_party/gui_font_atlas.h"
 
 /* =========================================================================
- * G-Lang microui + ProggyClean Backend (Zero Heap, Single Draw Batch)
+ * G-Lang microui + baked 32 px 512x512 padded ProggyForever-Regular.ttf atlas Backend (Zero Heap, Single Draw Batch)
  * ========================================================================= */
+
 
 #define GLANG_GUI_MAX_VERTS 16384
 
@@ -111,7 +112,7 @@ static inline void gl_gui_init(void) {
 	g_gui.ctx.text_width = gl_gui_text_width;
 	g_gui.ctx.text_height = gl_gui_text_height;
 
-	/* Build RGBA texture from baked 128x128 ProggyClean alpha atlas */
+	/* Build RGBA texture from baked 512x512 padded ProggyForever-Regular.ttf alpha atlas */
 	static uint32_t rgba[GUI_ATLAS_W * GUI_ATLAS_H];
 	for (int i = 0; i < GUI_ATLAS_W * GUI_ATLAS_H; i++) {
 		uint32_t a = (uint32_t)GUI_ATLAS_ALPHA[i];
@@ -125,7 +126,7 @@ static inline void gl_gui_init(void) {
 		GUI_ATLAS_W, GUI_ATLAS_H, 0,
 		GL_RGBA, GL_UNSIGNED_BYTE, rgba
 	);
-	/* Nearest filtering keeps 13 px ProggyClean stems razor sharp */
+	/* Linear filtering keeps scaled 32 px ProggyForever-Regular glyphs smooth */
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
