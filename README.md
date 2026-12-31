@@ -11,7 +11,8 @@ G-Lang combines the clean, math-friendly syntax of **GLSL** with a zero-heap, co
 * **Full GLSL Math & Operator Parity:** Uses C-style prefix declarations (`vec3 pos = vec3(0.0);`), first-class vector/matrix types (`vec2`–`vec4`, `ivec2`–`ivec4`, `uvec2`–`uvec4`, `bvec2`–`bvec4`, `mat2`, `mat3`, `mat4`), 1–4 component swizzling and swizzle write-backs (`color.rgb += tint`, `v.wzyx`), matrix column/element indexing (`m[i]`, `m[col][row]`), scalar-left and scalar-right operators, and GLSL built-in math functions (`dot`, `normalize`, `clamp`, `mix`, `perspective`, `lookAt`, `rotate`, `inverse`, `transpose`, etc.).
 * **No Raw Pointers or Heap Fragmentation:** Eliminates `malloc`, `free`, garbage collection, and null-pointer crashes. Functions use GLSL-style parameter qualifiers (`in`, `out`, `inout`), while dynamic buffers live on a virtual **Data Stack** (`stack`) accessed via compile-time verified slices (`link`).
 * **Inline GPU `shader` Blocks:** Write OpenGL `vertex` and `fragment` shaders directly inside your `.gl` source file. The compiler embeds shader strings into your binary and validates `uniform` types at compile time.
-* **Cross-Platform Runtime (`SDL3`):** Built on top of SDL3 for unified windowing, keyboard/mouse/gamepad input, timers, audio streams, and OpenGL 3.3 context creation across Windows, macOS, Linux, and Web (`--web`). On Windows, `glangc.py` automatically copies `SDL3.dll` alongside the output executable, and `gl_win_open` resolves `examples/assets/` via `SDL_GetBasePath()` so compiled demos run identically from a terminal or by double-clicking in Windows Explorer.
+* **Zero-Heap Immediate-Mode GUI (`glang_gui.h`):** Built on bundled `microui` with a baked 32 px, 512x512 padded `ProggyForever-Regular.ttf` font atlas (`third_party/gui_font_atlas.h`) rendered with `GL_LINEAR` filtering. `glangc.py` automatically emits `#include "glang_gui.h"` when `gui_begin` is declared. Supports fractional scaling via `gui_set_font_scale` (default `0.5625f`) with dynamic padding, spacing, row, slider, and RGB label widths, value-returning widgets (`gui_label_int`, `gui_label_float`, `gui_label_vec3`, `gui_color_rgb`), `gui_wants_mouse`, `gui_window_set_open` (with root `id_stack` lookup), fixed or user-resizable `gui_window_begin` panels, and auto-scaling `gui_overlay_begin` overlays.
+* **Cross-Platform Runtime (`SDL3`):** Built on top of SDL3 for unified windowing, keyboard/mouse/gamepad input, timers, audio streams, and OpenGL 3.3 context creation across Windows, macOS, Linux, and Web (`--web`). On Windows, `glangc.py` automatically copies `SDL3.dll` alongside the output executable, and `gl_win_open` resolves `examples/assets/` via `SDL_GetBasePath()` so compiled demos run identically from a terminal or by double-clicking in Windows Explorer. `glang_sdl.h` also undefines `L`, `C`, and `R` after including `stb_vorbis.c` to prevent macro collisions.
 
 ---
 
@@ -19,37 +20,44 @@ G-Lang combines the clean, math-friendly syntax of **GLSL** with a zero-heap, co
 
 ```text
 G-Lang/
-├── glangc.py                 # G-Lang lexer, parser, safety checker, and cross-platform C99 transpiler
+├── glangc.py                 # G-Lang lexer, parser, AST #include (auto include-once), safety checker & C99 transpiler
 ├── common_externs.gl         # Shared SDL3, OpenGL 3.3, mesh, texture, model & audio extern declarations
+├── gui_externs.gl            # Extern declarations for glang_gui.h immediate-mode GUI widgets
 ├── glang_runtime.h           # Virtual Data Stack arena allocator & core vector/matrix types
 ├── glang_math.h              # Full GLSL-style scalar, vector, relational, and mat2/mat3/mat4 math library
 ├── glang_sdl.h               # Cross-platform SDL3 windowing, input, audio, OpenGL 3.3 & model/texture loader
+├── glang_gui.h               # Zero-heap microui backend & scaled font/widget helpers
 ├── glang_opengl.h            # Standalone Win32 OpenGL 3.3 backend
 ├── glang_win32.h             # Standalone Win32 GDI software framebuffer backend
-├── third_party/              # Bundled single-header C asset decoders (zero extra DLLs)
+├── third_party/              # Bundled single-header/single-file C libraries (zero extra DLLs)
 │   ├── stb_image.h           # PNG, JPG, TGA, BMP, GIF, HDR image decoding
 │   ├── stb_vorbis.c          # OGG Vorbis audio decoding
 │   ├── dr_mp3.h              # MP3 audio decoding
 │   ├── fast_obj.h            # Wavefront .obj + .mtl 3D mesh loading
-│   └── cgltf.h               # Khronos .glb / .gltf 2.0 3D scene loading
+│   ├── cgltf.h               # Khronos .glb / .gltf 2.0 3D scene loading
+│   ├── microui.h             # Immediate-mode UI core header
+│   ├── microui.c             # Immediate-mode UI core implementation
+│   └── gui_font_atlas.h      # Baked 32 px 512x512 padded ProggyForever-Regular.ttf atlas
+├── tools/
+│   └── bake_proggy_atlas.py  # Generates third_party/gui_font_atlas.h from ProggyForever-Regular.ttf
 ├── examples/
 │   ├── assets/               # Sample 3D models, textures, and audio effects for the demos
 │   │   ├── models/           # Duck.glb, alien.obj
 │   │   ├── images/           # uv-texture.png, uv_grid.jpg
 │   │   └── audio/            # Electronic_Chime.mp3, phaseJump1.ogg, Pling.wav
-│   ├── model_viewer.gl       # Interactive .glb/.obj viewer with textures, wireframe/hidden-line & AA grid
+│   ├── model_viewer.gl       # Interactive .glb/.obj viewer with AA fwidth grid, wireframe/hidden-line & floating GUI panels
+│   ├── gui_demo.gl           # Immediate-mode GUI widgets, sliders, color & scaling demo
 │   ├── textured_quad_demo.gl # Custom stack Mesh (VBO/EBO) & procedural RGBA Texture demo
 │   ├── cube_demo.gl          # Interactive 3D spinning cube with WASD/mouse orbit & zoom camera
 │   ├── audio_demo.gl         # Procedural Data Stack synthesizer & SDL3 AudioStream SFX demo
 │   ├── triangle_demo.gl      # Hardware-accelerated OpenGL 3.3 shader demo
-│   ├── sphere_tracer.gl      # CPU software raytracer
+│   ├── sphere_tracer.gl      # Software raytracer running on SDL3 + OpenGL 3.3
 │   ├── math_demo.gl          # GLSL reflect, refract, mix, smoothstep & mat4 inverse demo
 │   └── math_test.gl          # Automated GLSL math, swizzle & matrix verification suite
 ├── .gitignore
 ├── LICENSE                   # CC0 1.0 Universal (Public Domain)
 └── README.md
 ```
-
 ---
 
 ## Language Overview
@@ -104,10 +112,11 @@ vec2 scroll = gl_mouse_wheel(win);
 ```
 
 ### 2B. Shared Extern Declarations (`#include`)
-Instead of repeating SDL3, OpenGL 3.3, mesh, texture, and audio `extern` declarations at the top of every program, include the root `common_externs.gl` file. `glangc.py` resolves paths relative to the current `.gl` file first and falls back to the repository root, tracking included files automatically so nested includes are parsed only once:
+Instead of repeating SDL3, OpenGL 3.3, mesh, texture, audio, or GUI `extern` declarations at the top of every program, include `common_externs.gl` (and `gui_externs.gl` when using `glang_gui.h`). `glangc.py` resolves `#include` directives at the AST level (relative to the current `.gl` file first, falling back to the repository root) with automatic include-once tracking:
 
 ```glsl
 #include "common_externs.gl"
+#include "gui_externs.gl"
 extern int printf(string fmt, ...); // Optional per-file extern
 ```
 
@@ -179,7 +188,6 @@ model.draw();
 model.destroy();
 matTex.destroy();
 ```
-
 ---
 
 ## Setup & Installation
@@ -190,7 +198,7 @@ matTex.destroy();
 3. **SDL3 Development Libraries**
 
 ### Setting Up SDL3 (Windows 11)
-1. Download the latest **`SDL3-devel-3.x.x-mingw.tar.gz`** archive from the [official SDL3 Releases page](https://github.com "SDL3 official GitHub releases").
+1. Download the latest **`SDL3-devel-3.x.x-mingw.tar.gz`** archive from the [official SDL3 Releases page](https://github.com).
 2. Extract the archive and copy the contents of `x86_64-w64-mingw32/` into your repository root as follows:
    * Copy `include/` → `G-Lang/sdl3/include/`
    * Copy `lib/` → `G-Lang/sdl3/lib/`
@@ -210,11 +218,17 @@ python glangc.py <source.gl> [--web] [--c-only]
 ```
 
 ### Interactive 3D Model Viewer (`SDL3` + `OpenGL 3.3`)
-Switch between `Duck.glb` and `alien.obj` (`1`/`2`), cycle default material and UV test textures (`T`), toggle normal debug shading (`N`), cycle solid / wireframe overlay / hidden-line wireframe (`F`), pause turntable spin (`Space`), reset the camera (`R`), and orbit/zoom/pan over an anti-aliased procedural ground grid:
+Switch between `Duck.glb` and `alien.obj` (`1`/`2`), cycle default material and UV test textures (`T`), toggle normal debug shading (`N`), cycle solid / wireframe overlay / hidden-line wireframe (`F`), pause turntable spin (`Space`), reset the camera (`R`), toggle floating **Controls** and **Camera / Telemetry** panels (`Tab`, fixed or user-resizable via `gui_window_begin`, plus a titleless auto-scaling corner **Open UI** overlay via `gui_overlay_begin`), and orbit/zoom/pan over an anti-aliased `fwidth` procedural ground grid:
 
 ```powershell
 python glangc.py examples\model_viewer.gl
 .\examples\model_viewer.exe
+```
+
+### Immediate-Mode GUI Demo (`SDL3` + `OpenGL 3.3` + `microui`)
+```powershell
+python glangc.py examples\gui_demo.gl
+.\examples\gui_demo.exe
 ```
 
 ### Textured Stack Mesh & Procedural RGBA Texture (`SDL3` + `OpenGL 3.3`)
@@ -241,7 +255,7 @@ python glangc.py examples\triangle_demo.gl
 .\examples\triangle_demo.exe
 ```
 
-### CPU Software Sphere Raytracer
+### Software Sphere Raytracer (`SDL3` + `OpenGL 3.3`)
 ```powershell
 python glangc.py examples\sphere_tracer.gl
 .\examples\sphere_tracer.exe
@@ -259,6 +273,11 @@ python glangc.py examples\math_test.gl
 .\examples\math_test.exe
 ```
 
+### Regenerating the GUI Font Atlas
+```powershell
+python tools\bake_proggy_atlas.py
+```
+
 ---
 
 ## Roadmap
@@ -270,6 +289,7 @@ python glangc.py examples\math_test.gl
 - [x] Custom `stack` vertex/index buffer mesh & texture upload helpers (`glang_sdl.h` + `third_party/stb_image.h`)
 - [x] SDL3 audio stream & sound effect playback helpers (`glang_sdl.h` + `.wav`, `third_party/dr_mp3.h`, `third_party/stb_vorbis.c`)
 - [x] 3D model loading (`glang_sdl.h` + `third_party/fast_obj.h` for `.obj` and `third_party/cgltf.h` for `.glb`/`.gltf`)
+- [x] Zero-heap immediate-mode GUI (`glang_gui.h` + `third_party/microui.h` / `microui.c` + baked 32 px 512x512 padded font atlas)
 
 ---
 
