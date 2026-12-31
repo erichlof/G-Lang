@@ -39,7 +39,8 @@ G-Lang/
 │   ├── microui.c             # Immediate-mode UI core implementation
 │   └── gui_font_atlas.h      # Baked 32 px 512x512 padded ProggyForever-Regular.ttf atlas
 ├── tools/
-│   └── bake_proggy_atlas.py  # Generates third_party/gui_font_atlas.h from ProggyForever-Regular.ttf
+│   ├── ProggyForever-Regular.ttf # Source TrueType font for the baked GUI atlas
+│   └── bake_proggy_atlas.py      # Generates third_party/gui_font_atlas.h from ProggyForever-Regular.ttf
 ├── examples/
 │   ├── assets/               # Sample 3D models, textures, and audio effects for the demos
 │   │   ├── models/           # Duck.glb, alien.obj
@@ -58,6 +59,7 @@ G-Lang/
 ├── LICENSE                   # CC0 1.0 Universal (Public Domain)
 └── README.md
 ```
+
 ---
 
 ## Language Overview
@@ -222,7 +224,7 @@ if (showUI) {
 gui_end();
 ```
 
-
+---
 ## Setup & Installation
 
 ### Prerequisites
