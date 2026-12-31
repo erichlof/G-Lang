@@ -188,7 +188,40 @@ model.draw();
 model.destroy();
 matTex.destroy();
 ```
----
+
+### 7. Zero-Heap Immediate-Mode GUI (`glang_gui.h`)
+Include `gui_externs.gl` to add zero-heap `microui` panels and HUD overlays backed by the baked 32 px, 512x512 padded `ProggyForever-Regular.ttf` atlas (`GL_LINEAR` filtering). Declaring `gui_begin` triggers `glangc.py` to emit `#include "glang_gui.h"` automatically. Windows opened with `gui_window_begin` stay fixed or user-resizable (no dynamic auto-resizing), while `gui_overlay_begin` auto-scales for compact corner overlays:
+
+```glsl
+#include "common_externs.gl"
+#include "gui_externs.gl"
+
+// Fractional font scaling (default is 0.5625f); updates padding, spacing, row, slider & RGB label widths
+gui_set_font_scale(0.5625);
+
+// Skip 3D camera drag/zoom when the pointer is interacting with UI widgets
+bool uiCapturesMouse = gui_wants_mouse();
+
+gui_begin(win);
+
+if (showUI) {
+    if (gui_window_begin("Controls", 16, 16, 260, 220)) {
+        gui_label_int("FPS", fps);
+        gui_label_float("Scale", modelScale);
+        gui_label_vec3("Target", target);
+        tint = gui_color_rgb("Tint", tint);
+        gui_window_end();
+    }
+} else if (gui_overlay_begin("Open UI", 16, 16, 110, 32)) {
+    // Re-open the window using root id_stack lookup
+    gui_window_set_open("Controls", true);
+    showUI = true;
+    gui_window_end();
+}
+
+gui_end();
+```
+
 
 ## Setup & Installation
 
