@@ -1,5 +1,5 @@
 // gui_externs.gl
-// Optional immediate-mode GUI declarations (microui + baked ProggyClean 13 px)
+// Optional immediate-mode GUI declarations (microui + baked 32 px 512x512 padded ProggyForever-Regular.ttf atlas)
 
 extern void  gui_begin(uint64 win);
 extern void  gui_end();
