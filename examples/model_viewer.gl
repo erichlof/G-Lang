@@ -3,7 +3,7 @@
 
 // include shared SDL3, OpenGL 3.3, Mesh, Texture, Model & Audio extern declarations
 #include "common_externs.gl"
-
+#include "gui_externs.gl"
 
 // -----------------------------------------------------------------------------
 // Inline 3D PBR-Lite / Studio Lit Shader
@@ -227,6 +227,11 @@ int main(string[] args) {
 	float camPitch    = 0.25;
 	float camDist     = 3.2;
 	vec3  camTarget   = vec3(0.0, 0.4, 0.0);
+	vec3  bgColor     = vec3(0.11, 0.12, 0.15);
+	float fontScale   = 0.5625;
+	bool  normalsOn   = false;
+	bool  panelsOpen  = true;
+	bool anyPanelOpen = true;
 
 	// -------------------------------------------------------------------------
 	// Main Render Loop & Interactive Controls
@@ -265,6 +270,7 @@ int main(string[] args) {
 		// --- Shading & Turntable Toggles ---
 		if (gl_key_pressed(win, GL_KEY_N)) {
 			showNormals = 1 - showNormals;
+			normalsOn = (showNormals == 1);
 			sfxToggleTex.set_pitch(1.3);
 			sfxToggleTex.play();
 		}
@@ -294,15 +300,23 @@ int main(string[] args) {
 			sfxResetCam.play();
 		}
 
+		if (gl_key_pressed(win, GL_KEY_TAB)) {
+			panelsOpen = !panelsOpen;
+			gui_window_set_open("Controls", panelsOpen);
+			gui_window_set_open("Camera / Telemetry", panelsOpen);
+			sfxToggleTex.set_pitch(1.2);
+			sfxToggleTex.play();
+		}
+
 		// --- Orbit Camera Controls (Mouse Drag, Scroll Wheel, WASD) ---
-		if (gl_mouse_down(win, GL_MOUSE_LEFT)) {
+		if (gl_mouse_down(win, GL_MOUSE_LEFT) && !gui_wants_mouse()) {
 			vec2 delta = gl_mouse_delta(win);
 			camYaw -= delta.x * 0.008;
 			camPitch = clamp(camPitch + delta.y * 0.008, -1.45, 1.45);
 		}
 
 		vec2 scroll = gl_mouse_wheel(win);
-		if (abs(scroll.y) > 0.001) {
+		if (abs(scroll.y) > 0.001 && !gui_wants_mouse()) {
 			camDist = clamp(camDist - scroll.y * 0.35, 0.8, 15.0);
 		}
 
@@ -342,7 +356,7 @@ int main(string[] args) {
 		mat4 model = rotate(spinAngle, vec3(0.0, 1.0, 0.0)) * scale(vec3(modelScale));
 
 		// --- Render Pass ---
-		gl_clear_depth(vec3(0.11, 0.12, 0.15));
+		gl_clear_depth(bgColor);
 
 		prog.use();
 		
@@ -414,6 +428,112 @@ int main(string[] args) {
         gl_set_alpha_blend(false);
         prog.set("uGridMode", 0);
 
+		// Pass 4: Floating Controls & Telemetry Panels (microui + ProggyForever)
+		gui_begin(win);
+
+		
+
+		if (gui_window_begin("Controls", 16, 16, 290, 390)) {
+
+			anyPanelOpen = true;
+
+			if (gui_header("Model & Shading")) {
+				gui_row_pair(130, -1, 24);
+				if (gui_button("Duck (1)")) {
+					activeModel = 0;
+					camTarget = vec3(0.0, 0.4, 0.0);
+					camDist = 3.2;
+					sfxSwitchModel.set_pitch(1.0);
+					sfxSwitchModel.play();
+				}
+				if (gui_button("Alien (2)")) {
+					activeModel = 1;
+					camTarget = vec3(0.0, 0.9, 0.0);
+					camDist = 3.6;
+					sfxSwitchModel.set_pitch(1.15);
+					sfxSwitchModel.play();
+				}
+
+				gui_row_pair(130, -1, 24);
+				if (gui_button("Texture (T)")) {
+					texMode = (texMode + 1) % 3;
+					sfxToggleTex.set_pitch(0.95 + float(texMode) * 0.12);
+					sfxToggleTex.play();
+				}
+				if (gui_button("Wireframe (F)")) {
+					wireMode = (wireMode + 1) % 3;
+					sfxToggleTex.set_pitch(1.45);
+					sfxToggleTex.play();
+				}
+
+				gui_row_single(-1, 24);
+				autoSpin = gui_checkbox("Auto-Spin (Space)", autoSpin);
+				normalsOn = gui_checkbox("Debug Normals (N)", normalsOn);
+				if (normalsOn) {
+					showNormals = 1;
+				} else {
+					showNormals = 0;
+				}
+			}
+
+			if (gui_header("Viewport")) {
+				fontScale = gui_slider("Font Scale", fontScale, 0.35, 1.5);
+				bgColor = gui_color_rgb("Background", bgColor);
+
+				gui_row_single(-1, 24);
+				if (gui_button("Reset Camera (R)")) {
+					camYaw = 0.45;
+					camPitch = 0.25;
+					if (activeModel == 0) {
+						camDist = 3.2;
+						camTarget = vec3(0.0, 0.4, 0.0);
+					} else {
+						camDist = 3.6;
+						camTarget = vec3(0.0, 0.9, 0.0);
+					}
+					spinAngle = 0.0;
+					sfxResetCam.play();
+				}
+			}
+
+			gui_window_end();
+		}
+
+		if (gui_window_begin("Camera / Telemetry", 974, 16, 290, 210)) {
+
+			anyPanelOpen = true;
+
+			gui_row_single(-1, 22);
+			if (dt > 0.0001) {
+				gui_label_float("FPS: ", 1.0 / dt, 1);
+			}
+			gui_label_int("Model Index: ", activeModel);
+			gui_label_int("Texture Mode: ", texMode);
+			gui_label_int("Wire Mode: ", wireMode);
+			gui_label_float("Orbit Dist: ", camDist, 2);
+			gui_label_vec3("Cam Pos: ", camPos, 2);
+			gui_label_vec3("Target: ", camTarget, 2);
+			gui_window_end();
+		}
+
+		if (!anyPanelOpen) {
+			panelsOpen = false;
+			if (gui_window_begin("UI", 16, 16, 92, 64)) {
+				gui_row_single(-1, 24);
+				if (gui_button("Open UI")) {
+					panelsOpen = true;
+					anyPanelOpen = true;
+					gui_window_set_open("Controls", true);
+					gui_window_set_open("Camera / Telemetry", true);
+					sfxToggleTex.set_pitch(1.2);
+					sfxToggleTex.play();
+				}
+				gui_window_end();
+			}
+		}
+
+		gui_end();
+		gui_set_font_scale(fontScale);
 
 
 		gl_win_swap(win);
