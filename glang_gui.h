@@ -490,5 +490,35 @@ static inline vec3 gui_color_rgb(const char* label, vec3 col) {
 	return vec3_new((float)r, (float)g, (float)b);
 }
 
+static inline bool gui_wants_mouse(void) {
+	return g_gui.initialized && (g_gui.ctx.hover_root != NULL || g_gui.ctx.focus != 0);
+}
+
+static inline void gui_window_set_open(const char* title, bool open) {
+	gl_gui_init();
+	int saved_idx = g_gui.ctx.id_stack.idx;
+	g_gui.ctx.id_stack.idx = 0;
+	mu_Container* cnt = mu_get_container(&g_gui.ctx, title);
+	g_gui.ctx.id_stack.idx = saved_idx;
+	if (cnt) {
+		cnt->open = open ? 1 : 0;
+	}
+}
+
+static inline bool gui_overlay_begin(const char* id, int32_t x, int32_t y, int32_t w, int32_t h) {
+	float ratio = g_gui.font_scale / 0.5625f;
+	int32_t sw = (int32_t)((float)w * ratio + 0.5f);
+	int32_t sh = (int32_t)((float)h * ratio + 0.5f);
+	int32_t min_h = g_gui.ctx.style->size.y + g_gui.ctx.style->padding * 2;
+	if (sh < min_h) sh = min_h;
+
+	mu_Container* cnt = mu_get_container(&g_gui.ctx, id);
+	if (cnt) {
+		cnt->rect.w = sw;
+		cnt->rect.h = sh;
+	}
+	int opt = MU_OPT_NOTITLE | MU_OPT_NORESIZE | MU_OPT_NOSCROLL;
+	return mu_begin_window_ex(&g_gui.ctx, id, mu_rect(x, y, sw, sh), opt) != 0;
+}
 
 #endif /* GLANG_GUI_H */
