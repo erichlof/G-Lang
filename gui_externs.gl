@@ -21,3 +21,6 @@ extern bool  gui_checkbox(string label, bool value);
 extern float gui_slider(string label, float value, float lo, float hi);
 extern vec3  gui_color_rgb(string label, vec3 color);
 extern void  gui_set_font_scale(float scale);
+extern bool  gui_wants_mouse();
+extern void  gui_window_set_open(string title, bool open);
+extern bool  gui_overlay_begin(string id, int x, int y, int w, int h);
