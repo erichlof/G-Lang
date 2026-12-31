@@ -42,10 +42,10 @@ G-Lang/
 │   ├── ProggyForever-Regular.ttf # Source TrueType font for the baked GUI atlas
 │   └── bake_proggy_atlas.py      # Generates third_party/gui_font_atlas.h from ProggyForever-Regular.ttf
 ├── examples/
-│   ├── assets/               # Sample 3D models, textures, and audio effects for the demos
-│   │   ├── models/           # Duck.glb, alien.obj
-│   │   ├── images/           # uv-texture.png, uv_grid.jpg
-│   │   └── audio/            # Electronic_Chime.mp3, phaseJump1.ogg, Pling.wav
+    ├── assets/               # Sample 3D models, textures, and audio effects for the demos
+    │   ├── models/           # Duck.glb, alien.obj, alien.mtl
+    │   ├── images/           # uv-texture.png, uv_grid.jpg
+    │   └── audio/            # Electronic_Chime.mp3, phaseJump1.ogg, Pling.wav
 │   ├── model_viewer.gl       # Interactive .glb/.obj viewer with AA fwidth grid, wireframe/hidden-line & floating GUI panels
 │   ├── gui_demo.gl           # Immediate-mode GUI widgets, sliders, color & scaling demo
 │   ├── textured_quad_demo.gl # Custom stack Mesh (VBO/EBO) & procedural RGBA Texture demo
